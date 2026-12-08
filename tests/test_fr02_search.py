@@ -1,0 +1,46 @@
+"""FR-02: open issues are found by label and language, from at least 3 repositories (recorded live data)."""
+
+from __future__ import annotations
+
+from buddy.finder.profile import Profile
+from buddy.finder.search import build_query, repo_count, search_issues
+from tests.fakegh import fake_github, recorded_github
+
+
+def test_recorded_live_search_spans_at_least_three_repositories() -> None:
+    gh, _ = recorded_github("finder_live")
+    issues = search_issues(gh, Profile(["Python"]))
+    assert issues and repo_count(issues) >= 3
+    assert all(i.url.startswith("https://github.com/") and "/issues/" in i.url for i in issues)
+    labels = {lbl.lower() for i in issues for lbl in i.labels}
+    assert "good first issue" in labels or "help wanted" in labels
+
+
+def test_query_has_label_language_and_open_state() -> None:
+    q = build_query("good first issue", "C++")
+    assert q == 'is:issue is:open archived:false label:"good first issue" language:"c++"'
+
+
+def _item(repo: str, n: int, updated: str, pr: bool = False) -> dict:
+    item = {
+        "number": n,
+        "title": f"t{n}",
+        "html_url": f"https://github.com/{repo}/issues/{n}",
+        "repository_url": f"https://api.github.com/repos/{repo}",
+        "labels": [{"name": "good first issue"}],
+        "created_at": "2026-12-01T00:00:00Z",
+        "updated_at": updated,
+        "comments": 0,
+        "assignees": [],
+    }
+    if pr:
+        item["pull_request"] = {}
+    return item
+
+
+def test_prs_are_skipped_and_each_repo_is_capped() -> None:
+    items = [_item("a/one", n, f"2026-12-0{n}T00:00:00Z") for n in range(1, 6)]
+    items += [_item("b/two", 9, "2026-12-07T00:00:00Z", pr=True), _item("c/three", 3, "2026-12-01T00:00:00Z")]
+    routes = {"/search/issues": {"items": items}}
+    issues = search_issues(fake_github(routes), Profile(["Python"]), labels=("good first issue",), per_repo=2)
+    assert [i.url.split("github.com/")[1] for i in issues] == ["a/one/issues/5", "a/one/issues/4", "c/three/issues/3"]
