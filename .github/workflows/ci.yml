@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+      - run: uv run mypy
+      # Offline tests: recorded GitHub data and recorded model answers, no Docker.
+      - run: uv run pytest -m "not docker" --cov=buddy --cov-report=term
+        env:
+          BUDDY_LLM_MODE: replay
+
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      # Tests that run real commands in Docker containers (the containers download packages).
+      - run: uv run pytest -m docker
