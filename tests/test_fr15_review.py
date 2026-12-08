@@ -53,3 +53,14 @@ def test_cli_review(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     res = CliRunner().invoke(cli.app, ["review", PR])
     assert res.exit_code == 0, res.output
     assert "#discussion_r1" in res.output and "maintainer on src/shop/__init__.py:2" in res.output
+
+
+def test_coverage_and_deploy_bots_are_not_reviewers() -> None:
+    from buddy.coach.review import _is_bot
+
+    assert _is_bot({"login": "codecov-io", "type": "User"})
+    assert _is_bot({"login": "netlify", "type": "User"})
+    assert _is_bot({"login": "dependabot[bot]", "type": "Bot"})
+    assert _is_bot({"login": "anything", "type": "Bot"})
+    assert not _is_bot({"login": "sigmavirus24", "type": "User"})
+    assert not _is_bot({"login": "abbott", "type": "User"})

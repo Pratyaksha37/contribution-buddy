@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -9,7 +10,17 @@ from buddy.github import GitHub, IssueRef
 from buddy.models import Brain, BrainError
 from buddy.text import parse_json_object, trim, wrap_untrusted
 
-_BOTS = ("[bot]",)
+# Bots and coverage or deploy services post status reports, not review requests.
+_BOT_LOGIN = re.compile(
+    r"(\[bot\]$|[-_]bot$|^(codecov|coveralls|sonarcloud|netlify|vercel|dependabot|renovate|github-actions|"
+    r"pre-commit-ci|codeclimate|deepsource|mergify|stale)([-_]\w+)?$)",
+    re.IGNORECASE,
+)
+
+
+def _is_bot(user: dict[str, Any] | None) -> bool:
+    user = user or {}
+    return user.get("type") == "Bot" or bool(_BOT_LOGIN.search(user.get("login", "")))
 
 
 @dataclass
@@ -37,6 +48,8 @@ def fetch_review_comments(gh: GitHub, pr: IssueRef) -> list[ReviewComment]:
     author = (data.get("user") or {}).get("login", "")
     comments: list[ReviewComment] = []
     for c in gh.paginate(f"/repos/{repo}/pulls/{pr.number}/comments", max_items=200):
+        if _is_bot(c.get("user")):
+            continue
         comments.append(
             ReviewComment(
                 c["html_url"],
@@ -49,11 +62,12 @@ def fetch_review_comments(gh: GitHub, pr: IssueRef) -> list[ReviewComment]:
             )
         )
     for r in gh.paginate(f"/repos/{repo}/pulls/{pr.number}/reviews", max_items=100):
-        if (r.get("body") or "").strip():
+        if (r.get("body") or "").strip() and not _is_bot(r.get("user")):
             comments.append(ReviewComment(r["html_url"], r["user"]["login"], r["body"], kind="review"))
     for c in gh.paginate(f"/repos/{repo}/issues/{pr.number}/comments", max_items=200):
-        comments.append(ReviewComment(c["html_url"], c["user"]["login"], c.get("body") or "", kind="comment"))
-    return [c for c in comments if c.author != author and not c.author.endswith(_BOTS) and c.body.strip()]
+        if not _is_bot(c.get("user")):
+            comments.append(ReviewComment(c["html_url"], c["user"]["login"], c.get("body") or "", kind="comment"))
+    return [c for c in comments if c.author != author and c.body.strip()]
 
 
 REVIEW_INSTRUCTION = (
