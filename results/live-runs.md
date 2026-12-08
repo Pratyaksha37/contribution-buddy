@@ -12,3 +12,23 @@ Runs against the real GitHub API, recorded so the offline tests can replay them.
 - GitHub's unauthenticated limit (60 requests an hour) ran out before the last 2 issues were checked.
   The buddy now says so on those issues instead of showing them as free.
 - The answers are saved in `fixtures/github/finder_live.json` (made with `scripts/record_github.py`).
+
+## Live Gemini runs, 2026-12-08
+
+Free-tier key from Google AI Studio, default model `gemini-3.5-flash`, no `GITHUB_TOKEN`.
+
+| Command | Result | Time |
+| --- | --- | --- |
+| `buddy explain-log` on a real failing pytest log | Correct cause (subtraction instead of addition), quoted the two log lines it used | 70 s first try (model busy), 1 s cached |
+| `buddy chat`: "what rules does this project have?" on `fixtures/coach-project` | Coordinator handed off to the PR Coach; AI-use policy first, every rule with its file and line | 22 s |
+| `buddy setup fixtures/projects/py-undeclared-yaml` | Missing package found and fixed; 2 of 2 steps worked in a fresh sandbox | 7 s |
+| `buddy setup fixtures/projects/py-needs-database` | Failed as expected; 3 fixes tried and listed, reason recorded. Model was busy (503) once; the buddy waited 15 s and went on | 52 s |
+| `buddy explain Dash10107/dsa-cheatsheet#24` | Plain-words summary and steps, no code; 3 related files, all real, each linked | 39 s after a 390 s GitHub rate-limit wait |
+
+What the runs changed:
+
+- `gemini-flash-latest` returned 503 "high demand" most of the time, so the default is now
+  `gemini-3.5-flash` with `gemini-3.5-flash-lite` as backup. Busy (503) errors are retried like rate limits.
+- Library tracebacks are hidden; errors are one short line (`BUDDY_DEBUG=1` shows them).
+- The first database sample only checked the variable's name, so the model "fixed" it with a fake
+  URL. The sample now needs a real server, and the buddy correctly reports it as failed.
