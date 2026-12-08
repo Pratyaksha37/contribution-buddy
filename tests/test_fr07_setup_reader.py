@@ -1,0 +1,80 @@
+"""FR-07: setup steps are found in docs, package files, Makefile and CI, each citing file and line."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from buddy.setup.reader import classify, detect_image, find_setup_steps, is_setup_command
+from tests.conftest import PROJECTS
+
+
+def _assert_cites_are_real(repo: Path) -> None:
+    for step in find_setup_steps(repo):
+        lines = (repo / step.source).read_text().splitlines()
+        assert 1 <= step.line <= len(lines), step
+        if step.source.endswith((".md", ".yml", ".yaml")) or step.source == "Makefile":
+            first_word = step.command.split()[-1] if step.source == "Makefile" else step.command.split()[0]
+            assert first_word in lines[step.line - 1], (step, lines[step.line - 1])
+
+
+def test_every_step_cites_a_real_file_and_line_in_all_samples() -> None:
+    for project in PROJECTS.iterdir():
+        if project.is_dir():
+            assert find_setup_steps(project), project.name
+            _assert_cites_are_real(project)
+
+
+def test_reads_all_five_kinds_of_source(make_repo) -> None:
+    repo = make_repo(
+        {
+            "README.md": "# App\n\n## Installation\n\n```bash\n$ pip install -e .\n```\n\n## Usage\n\n```bash\npython app.py --serve\n```\n",
+            "CONTRIBUTING.md": "# Contributing\n\nRun the linters:\n\n```sh\nruff check . && \\\n  mypy src\n```\n",
+            "Makefile": "install:\n\tpip install -e .\n\ntest:\n\tpytest\n\n.PHONY: install\n",
+            "package.json": '{\n  "scripts": {\n    "lint": "eslint .",\n    "test": "jest"\n  },\n  "devDependencies": {}\n}\n',
+            "package-lock.json": "{}",
+            ".github/workflows/ci.yml": "jobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n      - run: pip install tox\n      - name: tests\n        run: |\n          tox -e py312\n          echo ${{ matrix.x }}\n",
+        }
+    )
+    steps = find_setup_steps(repo)
+    by_source = {(s.command, s.cite) for s in steps}
+    assert ("pip install -e .", "README.md:6") in by_source
+    assert ("ruff check .", "CONTRIBUTING.md:6") in by_source
+    assert ("mypy src", "CONTRIBUTING.md:6") in by_source
+    assert ("make test", "Makefile:4") in by_source
+    assert ("npm ci", "package.json:6") in by_source
+    assert ("npm test", "package.json:4") in by_source
+    assert ("pip install tox", ".github/workflows/ci.yml:5") in by_source
+    assert ("tox -e py312", ".github/workflows/ci.yml:8") in by_source
+    # Prose under "Usage", CI expressions and duplicates are left out.
+    assert all("app.py" not in s.command and "${{" not in s.command for s in steps)
+    assert len({s.command for s in steps}) == len(steps)
+    # Install steps come before tests.
+    kinds = [s.kind for s in steps]
+    assert kinds.index("install") < kinds.index("test")
+
+
+def test_host_only_and_placeholder_commands_are_skipped() -> None:
+    assert not is_setup_command("git clone https://github.com/x/y")
+    assert not is_setup_command("cd y")
+    assert not is_setup_command("sudo apt-get install make")
+    assert not is_setup_command("brew install node")
+    assert not is_setup_command("pip install <your-package>")
+    assert is_setup_command("CI=1 npm test")
+
+
+def test_console_blocks_keep_only_prompt_lines(make_repo) -> None:
+    repo = make_repo(
+        {
+            "README.md": "## Setup\n\n```console\n$ pip install -r requirements.txt\nCollecting x\npip install fake-output-line\n```\n"
+        }
+    )
+    assert [s.command for s in find_setup_steps(repo)] == ["pip install -r requirements.txt"]
+
+
+def test_classify_and_image() -> None:
+    assert classify("pip install pytest") == "install"
+    assert classify("python -m pytest -q") == "test"
+    assert classify("npm run lint") == "lint"
+    assert classify("npm run build") == "build"
+    assert detect_image(PROJECTS / "node-lock-mismatch") == "node:22-slim"
+    assert detect_image(PROJECTS / "py-missing-make") == "python:3.12-slim"
