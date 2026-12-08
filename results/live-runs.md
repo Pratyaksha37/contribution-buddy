@@ -43,3 +43,23 @@ Free-tier Groq key, model `groq/openai/gpt-oss-120b` unless noted.
 | `buddy chat`: rules of `fixtures/coach-project` | Handed off to the PR Coach; all 8 rules with file and line, AI-use policy first. `qwen3.8-27b` failed at the tool call | 8.5 s |
 | Same chat, 3 runs in a row | 1st correct; 2nd asked for a GitHub link instead of the local path (tool descriptions fixed after); 3rd hit Groq's per-minute limit | — |
 | `buddy setup fixtures/projects/py-needs-database` | Failed as expected, reason recorded; the Fixer repeated one fix, so repeats are now skipped | 15 s (Gemini: 52 s) |
+
+## Full live check, 2026-12-09
+
+Groq `gpt-oss-120b`, Docker running, no `GITHUB_TOKEN`.
+
+| Command | Result | Fixed after the run |
+| --- | --- | --- |
+| `buddy check` on a clone of `fixtures/coach-project` with a rule-breaking commit | Caught commit format, missing sign-off, missing tests and changelog; good PR draft (12 s) | Ruff now runs from the `[tool.ruff]` config when the docs name no lint command; sandbox results are listed; the "I added tests" checkbox is checked too |
+| `buddy draft-pr` | Template filled, unknown sections left for the user | — |
+| `buddy eval setup` | 4 of 5 sample projects work; `py-needs-database` fails with its reason (37 s) | — |
+| `buddy steps https://github.com/psf/requests` | Cloned and listed steps | It picked the README's `pip install requests` (the published package) and a build step from `publish.yml`; user installs of the project itself and release workflows are now skipped |
+| `buddy profile --github octocat` | Profile built from public repositories | — |
+| `buddy review psf/requests#3884` | 4 comments explained, each linked (11 s) | A Codecov comment was treated as a review ("you can merge as is"); bot and service accounts are now left out |
+| `buddy explain psf/requests#6711` | Correct summary, 2 real files linked, steps, no code (10 s) | — |
+| `buddy find --top 5` | 4 projects checked, 3 claimed issues left out (21 s) | All 3 results came from one project; projects now take turns, so the few issues checked without a token span more projects |
+| `adk web` | Starts and lists `contribution_buddy`; team built on Groq with all 11 tools | — |
+
+Not run live: `buddy start` (GitHub's hourly limit was nearly used up; it combines `profile`, `find`,
+`explain` and `setup`, which were run separately, and has an offline end-to-end test), and a full
+`buddy setup` on a third-party project (running a stranger's setup needs the user's approval).
