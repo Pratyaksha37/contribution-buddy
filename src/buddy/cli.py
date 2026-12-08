@@ -545,7 +545,14 @@ def start() -> None:
 
 
 def main() -> None:
-    app()
+    from buddy.github.client import BadLinkError, GitHubError
+    from buddy.models.brain import BrainError
+
+    try:
+        app()
+    except (GitHubError, BrainError, BadLinkError) as exc:
+        typer.secho(f"Error: {exc}", fg="red", err=True)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

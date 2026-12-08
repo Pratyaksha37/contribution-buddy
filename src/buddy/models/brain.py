@@ -93,9 +93,16 @@ class _CassetteLlm(BaseLlm):
         yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
 
 
-def _is_rate_limit(exc: BaseException) -> bool:
+def _is_busy(exc: BaseException) -> bool:
+    """Free-tier limit hit (429) or model overloaded (503): worth waiting and trying again."""
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    return code == 429 or "RESOURCE_EXHAUSTED" in str(exc) or "rate limit" in str(exc).lower()
+    text = str(exc)
+    return code in (429, 503) or "RESOURCE_EXHAUSTED" in text or "UNAVAILABLE" in text or "rate limit" in text.lower()
+
+
+def _short(exc: BaseException | None) -> str:
+    """First line of an error, without the long JSON body model hosts attach."""
+    return str(exc).split("{", 1)[0].strip().rstrip(".") or type(exc).__name__
 
 
 class Brain:
@@ -166,18 +173,31 @@ class Brain:
                 raise
             except Exception as exc:  # model hosts raise many error types
                 last = exc
-                if not _is_rate_limit(exc) or wait is None:
+                if not _is_busy(exc) or wait is None:
                     break
-                self.notify(f"The model's free-tier limit was hit, waiting {int(wait)} seconds.")
+                self.notify(f"The model is busy or its free-tier limit was hit, waiting {int(wait)} seconds.")
                 self.sleep(wait)
-        if self.settings.fallback_model and last is not None and _is_rate_limit(last):
-            self.notify(f"Switching to the backup model {self.settings.fallback_model}.")
+        backup = self.settings.fallback_model
+        if backup and backup != self.model_name and last is not None and _is_busy(last):
+            self.notify(f"Switching to the backup model {backup}.")
             try:
-                from google.adk.models.lite_llm import LiteLlm
-            except ImportError as exc:  # pragma: no cover - optional dependency
-                raise BrainError("install the 'backup' extra to use a backup model") from exc
-            return self._run(LiteLlm(model=self.settings.fallback_model), agent, instruction, prompt)
-        raise BrainError(f"the model could not answer: {last}") from last
+                return self._run(self._backup_llm(backup), agent, instruction, prompt)
+            except BrainError:
+                raise
+            except Exception as exc:
+                last = exc
+        raise BrainError(f"the model could not answer: {_short(last)}") from last
+
+    @staticmethod
+    def _backup_llm(name: str) -> BaseLlm | str:
+        """Gemini backups go straight through ADK; others (Groq, Ollama) need LiteLLM."""
+        if name.startswith("gemini"):
+            return name
+        try:
+            from google.adk.models.lite_llm import LiteLlm
+        except ImportError as exc:  # pragma: no cover - optional dependency
+            raise BrainError("install the 'backup' extra to use a non-Gemini backup model") from exc
+        return LiteLlm(model=name)
 
     def _run(self, model: BaseLlm | str, agent: str, instruction: str, prompt: str) -> str:
         self.calls += 1

@@ -25,6 +25,10 @@ class GitHubError(RuntimeError):
     pass
 
 
+class BadLinkError(ValueError):
+    """The text is not a GitHub repository, issue or PR link."""
+
+
 @dataclass(frozen=True)
 class RepoRef:
     owner: str
@@ -54,14 +58,14 @@ class IssueRef:
 def parse_repo(text: str) -> RepoRef:
     m = _REPO_RE.search(text.strip())
     if not m:
-        raise ValueError(f"not a GitHub repository: {text!r}")
+        raise BadLinkError(f"not a GitHub repository: {text!r}")
     return RepoRef(m.group(1), m.group(2))
 
 
 def parse_issue_url(text: str) -> IssueRef:
     m = _ISSUE_RE.search(text.strip())
     if not m:
-        raise ValueError(f"not a GitHub issue or PR link: {text!r}")
+        raise BadLinkError(f"not a GitHub issue or PR link: {text!r}")
     return IssueRef(RepoRef(m.group(1), m.group(2)), int(m.group(4)), m.group(3) == "pull")
 
 

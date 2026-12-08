@@ -53,8 +53,8 @@ The buddy never posts on GitHub. Commands only run inside the sandbox, and only 
 | Variable | Meaning |
 | --- | --- |
 | `GOOGLE_API_KEY` | Gemini API key from Google AI Studio (free tier) |
-| `BUDDY_MODEL` | Model name, default `gemini-flash-latest` |
-| `BUDDY_FALLBACK_MODEL` | Backup model through LiteLLM, for example `groq/llama-3.3-70b-versatile` (needs the `backup` extra) |
+| `BUDDY_MODEL` | Model name, default `gemini-3.5-flash` |
+| `BUDDY_FALLBACK_MODEL` | Model used when the main one is busy or out of free quota, default `gemini-3.5-flash-lite`. A non-Gemini name such as `groq/llama-3.3-70b-versatile` goes through LiteLLM (needs the `backup` extra); empty turns the backup off |
 | `GITHUB_TOKEN` | Optional, raises GitHub's rate limit; never logged |
 | `BUDDY_HOME` | Where the cache and clones live, default `~/.contribution-buddy` |
 | `BUDDY_LLM_MODE` | `live`, `record` or `replay` (recorded answers, used by tests) |

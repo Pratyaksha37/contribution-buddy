@@ -6,7 +6,9 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_MODEL = "gemini-flash-latest"
+# Named models: the "-latest" aliases were often overloaded (503) on the free tier.
+DEFAULT_MODEL = "gemini-3.5-flash"
+DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 
 @dataclass(frozen=True)
@@ -29,7 +31,8 @@ class Settings:
         return cls(
             home=home,
             model=e.get("BUDDY_MODEL", DEFAULT_MODEL),
-            fallback_model=e.get("BUDDY_FALLBACK_MODEL") or None,
+            # An empty BUDDY_FALLBACK_MODEL turns the backup off.
+            fallback_model=e.get("BUDDY_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL) or None,
             llm_mode=e.get("BUDDY_LLM_MODE", "live"),
             cassette=Path(cassette) if cassette else None,
             github_api=e.get("BUDDY_GITHUB_API", "https://api.github.com").rstrip("/"),
