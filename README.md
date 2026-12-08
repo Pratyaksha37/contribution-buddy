@@ -245,7 +245,7 @@ uv run pytest                   # tests
 
 The tests run offline on recorded GitHub data and a scripted stand-in model, so they need no keys.
 Tests marked `docker` start real containers and are skipped when Docker is not running.
-The current suite has 124 tests with 88% line coverage.
+The current suite has 130 tests with 88% line coverage.
 
 ```text
 src/buddy/
