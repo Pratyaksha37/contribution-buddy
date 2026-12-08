@@ -61,5 +61,20 @@ Groq `gpt-oss-120b`, Docker running, no `GITHUB_TOKEN`.
 | `adk web` | Starts and lists `contribution_buddy`; team built on Groq with all 11 tools | — |
 
 Not run live: `buddy start` (GitHub's hourly limit was nearly used up; it combines `profile`, `find`,
-`explain` and `setup`, which were run separately, and has an offline end-to-end test), and a full
-`buddy setup` on a third-party project (running a stranger's setup needs the user's approval).
+`explain` and `setup`, which were run separately, and has an offline end-to-end test), . A full setup on a third-party
+project was run afterwards with the user's approval (below).
+
+## buddy setup psf/requests, 2026-12-09 (run with the user's approval)
+
+| Run | Result | Time |
+| --- | --- | --- |
+| First | Installs and pre-commit worked (the Fixer installed Git for pre-commit). The test suite ran (612 passed, 6 failed, 1 error) but was reported as "tests did not run". The Fixer then tried `pip install "requests<3"` and `pip install -U requests`, which replaced the cloned code with the published package and broke the second test command, `make test` | 563 s |
+| After the fixes | 4 of 4 steps worked; tests ran, 615 passed, 4 failed; all steps passed again in a fresh sandbox | 248 s |
+
+What changed:
+
+- A test suite that runs to the end with some failing tests now counts as working ("ran"). No fixes
+  are tried, and the notes list the tests that already fail, so a beginner knows they did not cause them.
+- Fixes that install or remove the project's own package (`pip install requests`, `pip install -U
+  requests urllib3`, `pip uninstall requests`) are not run.
+- Once the tests have run, a second test command (`make test`) is skipped and noted.
