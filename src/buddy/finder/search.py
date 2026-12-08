@@ -38,17 +38,17 @@ def search_issues(
                 issue = Issue.from_api(item, language=language, query=q)
                 found.setdefault(issue.url, issue)
     ordered = sorted(found.values(), key=lambda i: (-i.updated_at.timestamp(), i.url))
-    per: dict[str, int] = {}
-    picked: list[Issue] = []
+    by_repo: dict[str, list[Issue]] = {}
     for issue in ordered:
-        n = per.get(issue.repo.full_name, 0)
-        if n >= per_repo:
-            continue
-        per[issue.repo.full_name] = n + 1
-        picked.append(issue)
-        if len(picked) >= limit:
-            break
-    return picked
+        by_repo.setdefault(issue.repo.full_name, []).append(issue)
+    # Take projects in turn (newest first within each), so that when only the first few issues
+    # can be checked, they still come from as many projects as possible.
+    picked: list[Issue] = []
+    for round_ in range(per_repo):
+        for group in by_repo.values():
+            if round_ < len(group):
+                picked.append(group[round_])
+    return picked[:limit]
 
 
 def repo_count(issues: list[Issue]) -> int:

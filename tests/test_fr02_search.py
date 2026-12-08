@@ -11,6 +11,7 @@ def test_recorded_live_search_spans_at_least_three_repositories() -> None:
     gh, _ = recorded_github("finder_live")
     issues = search_issues(gh, Profile(["Python"]))
     assert issues and repo_count(issues) >= 3
+    assert repo_count(issues[:6]) >= 3  # without a token only the first 6 are checked
     assert all(i.url.startswith("https://github.com/") and "/issues/" in i.url for i in issues)
     labels = {lbl.lower() for i in issues for lbl in i.labels}
     assert "good first issue" in labels or "help wanted" in labels
@@ -43,4 +44,5 @@ def test_prs_are_skipped_and_each_repo_is_capped() -> None:
     items += [_item("b/two", 9, "2026-12-07T00:00:00Z", pr=True), _item("c/three", 3, "2026-12-01T00:00:00Z")]
     routes = {"/search/issues": {"items": items}}
     issues = search_issues(fake_github(routes), Profile(["Python"]), labels=("good first issue",), per_repo=2)
-    assert [i.url.split("github.com/")[1] for i in issues] == ["a/one/issues/5", "a/one/issues/4", "c/three/issues/3"]
+    # Projects take turns, so the newest issue of each project comes before a second one from any project.
+    assert [i.url.split("github.com/")[1] for i in issues] == ["a/one/issues/5", "c/three/issues/3", "a/one/issues/4"]
