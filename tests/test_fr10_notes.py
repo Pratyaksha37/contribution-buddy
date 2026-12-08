@@ -77,3 +77,32 @@ def test_cli_setup_writes_notes_and_working_steps_rerun_cleanly(
     assert "re-run in a fresh sandbox and passed" in notes
     assert "make install" in notes and "make test" in notes
     assert "2 of 2 steps worked; tests ran." in res.output
+
+
+def test_a_suite_with_failing_tests_counts_as_running_and_runs_once(make_repo) -> None:
+    from buddy.setup.helper import summary_line
+
+    repo = make_repo(
+        {
+            "pyproject.toml": '[project]\nname = "requests"\n\n[tool.pytest.ini_options]\naddopts = ""\n',
+            "Makefile": "test:\n\tpython -m pytest tests\n",
+            "tests/test_a.py": "def test_a():\n    pass\n",
+        }
+    )
+    out = (
+        "E   ValueError: general_names must be a non-empty list\n"
+        "FAILED tests/test_requests.py::test_https_warnings - ValueError: general_names\n"
+        "= 6 failed, 612 passed in 78.17s =\n"
+    )
+
+    def make(image: str) -> FakeSandbox:
+        return FakeSandbox({"python -m pytest": [(1, out)]})
+
+    report = setup_project(repo, make, "python:3.12-slim")
+    assert [o.status for o in report.outcomes] == ["worked", "ran"]
+    assert report.verified is True
+    assert summary_line(report) == "2 of 2 steps worked; tests ran, 612 passed, 6 failed."
+    text = render(report)
+    assert "(The tests ran: 612 passed, 6 failed." in text.split("## Steps that failed")[0]
+    assert "- `tests/test_requests.py::test_https_warnings`" in text
+    assert "`make test` (Makefile:1) was not run: the tests already ran with `python -m pytest`." in text

@@ -9,9 +9,9 @@ from pathlib import Path
 
 from buddy.github import parse_repo
 from buddy.models import Brain
-from buddy.setup.fixer import Fix, StepOutcome, run_step
+from buddy.setup.fixer import RAN, WORKING, Fix, StepOutcome, run_step
 from buddy.setup.notes import SetupReport, verify
-from buddy.setup.reader import Step, find_setup_steps
+from buddy.setup.reader import Step, find_setup_steps, project_names
 from buddy.setup.sandbox import Sandbox
 
 
@@ -86,16 +86,25 @@ def setup_project(
     sandbox.start(project)
     try:
         install_failed = False
+        tests_ran: str | None = None
+        own = project_names(project)
         for step in steps:
             if step.kind == "test" and install_failed:
                 report.outcomes.append(StepOutcome(step, "skipped", why="An install step failed first."))
                 continue
+            if step.kind == "test" and tests_ran:
+                report.notes.append(
+                    f"`{step.command}` ({step.cite}) was not run: the tests already ran with `{tests_ran}`."
+                )
+                continue
             say(f"Running {step.command}")
-            outcome = run_step(step, sandbox, brain, approve_fix, timeout=timeout)
-            say(f"  -> {outcome.status}")
+            outcome = run_step(step, sandbox, brain, approve_fix, timeout=timeout, own_names=own)
+            say(f"  -> {outcome.status}" + (f": {outcome.why}" if outcome.status == RAN else ""))
             report.outcomes.append(outcome)
-            if outcome.status not in ("worked", "fixed") and step.kind == "install":
+            if outcome.status not in WORKING and step.kind == "install":
                 install_failed = True
+            if outcome.status in WORKING and step.kind == "test":
+                tests_ran = step.command
     finally:
         sandbox.stop()
     if verify_fresh and report.working:
@@ -108,8 +117,12 @@ def summary_line(report: SetupReport) -> str:
     worked = len(report.working)
     total = len(report.outcomes)
     tests = [o for o in report.outcomes if o.step.kind == "test"]
-    tests_ok = any(o.status in ("worked", "fixed") for o in tests)
-    t = "tests ran" if tests_ok else ("tests did not run" if tests else "no test command found")
+    with_failures = [o for o in tests if o.status == RAN]
+    tests_ok = any(o.status in WORKING for o in tests)
+    if with_failures:
+        t = "tests ran, " + with_failures[0].why.split(": ", 1)[1].split(".")[0]
+    else:
+        t = "tests ran" if tests_ok else ("tests did not run" if tests else "no test command found")
     return f"{worked} of {total} steps worked; {t}."
 
 

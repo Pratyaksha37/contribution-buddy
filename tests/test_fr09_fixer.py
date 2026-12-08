@@ -180,3 +180,48 @@ def test_eval_setup_records_results_per_project_in_docker(tmp_path: Path, monkey
         steps = {s["command"]: s for s in rows[name]["steps"]}
         for cmd, (status, _before, _retry) in expected.items():
             assert steps[cmd]["status"] == status, (name, cmd, steps[cmd])
+
+
+def test_test_summary_reads_pytest_and_jest() -> None:
+    from buddy.setup.fixer import test_summary
+
+    pytest_out = "...\n= 6 failed, 612 passed, 15 skipped, 1 xfailed, 18 warnings, 1 error in 78.17s (0:01:18) =\n"
+    assert test_summary(pytest_out) == (612, 7)
+    assert test_summary("Tests:       2 failed, 40 passed, 42 total\n") == (40, 2)
+    assert test_summary("!!! Interrupted: 2 errors during collection !!!\n=== 2 errors in 0.16s ===\n") is None
+    assert test_summary("ModuleNotFoundError: No module named 'yaml'") is None
+
+
+def test_a_test_run_with_some_failing_tests_is_not_fixed() -> None:
+    def never(_i: str, _p: str) -> str:
+        raise AssertionError("the Fixer agent must not be asked")
+
+    brain = Brain(Settings(home=Path("/nonexistent")), model=ScriptedLlm(responder=never))
+    sb = FakeSandbox({"python -m pytest": [(1, "E   ValueError: x\n=== 6 failed, 612 passed in 78.17s ===")]})
+    outcome = run_step(Step("python -m pytest", "pyproject.toml", 1, "test"), sb, brain)
+    assert outcome.status == "ran" and "612 passed, 6 failed" in outcome.why
+    assert outcome.working_commands == ["python -m pytest"] and sb.history == ["python -m pytest"]
+
+
+def test_fixes_that_replace_the_project_with_a_published_version_are_not_run() -> None:
+    from buddy.setup.fixer import Fix, replaces_project
+
+    own = {"requests"}
+
+    def fix(*cmds: str) -> Fix:
+        return Fix(tuple(cmds[:-1]), cmds[-1], "x", "Fixer agent")
+
+    # The three fixes the model really suggested on psf/requests.
+    assert replaces_project(fix('pip install "requests<3" && python -m pytest'), own)
+    assert replaces_project(fix("pip install -U requests urllib3", "make test"), own)
+    assert replaces_project(fix("pip install 'requests==2.31.0' 'urllib3==1.26.18'", "make test"), own)
+    assert replaces_project(fix("pip uninstall -y requests", "make test"), own)
+    assert not replaces_project(fix('pip install "urllib3<2"', "python -m pytest"), own)
+    assert not replaces_project(fix("pip install -e .", "python -m pytest"), own)
+
+    answers = iter(['{"before": "pip install -U requests", "retry": "make test", "why": "x"}'])
+    brain = Brain(Settings(home=Path("/nonexistent")), model=ScriptedLlm(responder=lambda i, p: next(answers)))
+    sb = FakeSandbox({"make test": [(2, "ImportError: cannot import name 'x'")]})
+    outcome = run_step(Step("make test", "Makefile", 4, "test"), sb, brain, own_names=own)
+    assert outcome.status == "failed" and outcome.attempts == [] and "published version" in outcome.why
+    assert sb.history == ["make test"]

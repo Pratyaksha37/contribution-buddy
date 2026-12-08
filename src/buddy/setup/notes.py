@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from buddy.setup.fixer import StepOutcome
+from buddy.setup.fixer import RAN, WORKING, StepOutcome, failing_tests, test_summary
 from buddy.setup.sandbox import RunResult, Sandbox
 from buddy.text import trim
 
@@ -23,11 +23,11 @@ class SetupReport:
 
     @property
     def working(self) -> list[StepOutcome]:
-        return [o for o in self.outcomes if o.status in ("worked", "fixed")]
+        return [o for o in self.outcomes if o.status in WORKING]
 
     @property
     def not_working(self) -> list[StepOutcome]:
-        return [o for o in self.outcomes if o.status not in ("worked", "fixed")]
+        return [o for o in self.outcomes if o.status not in WORKING]
 
     def working_script(self) -> list[str]:
         script: list[str] = []
@@ -47,10 +47,12 @@ def verify(
     results: list[RunResult] = []
     try:
         failed_cmds: set[str] = set()
+        test_runs = {o.step.command for o in report.working if o.status == RAN}
         for cmd in report.working_script():
             r = sandbox.run(cmd, timeout=timeout)
             results.append(r)
-            if not r.ok:
+            # A test suite that already had failing tests passes the re-check if it runs to the end again.
+            if not r.ok and not (cmd in test_runs and test_summary(r.output)):
                 failed_cmds.add(cmd)
     finally:
         sandbox.stop()
@@ -87,8 +89,12 @@ def render(report: SetupReport, now: dt.datetime | None = None) -> str:
     if not report.working:
         lines += ["None yet.", ""]
     for i, o in enumerate(report.working, start=1):
-        lines.append(f"{i}. From `{o.step.cite}`" + (f" (fixed: {o.why})" if o.status == "fixed" else ""))
+        note = f" (fixed: {o.why})" if o.status == "fixed" else (f" ({o.why})" if o.status == RAN else "")
+        lines.append(f"{i}. From `{o.step.cite}`{note}")
         lines += ["", _code("\n".join(o.working_commands)), ""]
+        failing = failing_tests(o.first.output) if o.status == RAN and o.first else []
+        if failing:
+            lines += ["   Tests that already fail (not caused by you):", "", *(f"   - `{n}`" for n in failing), ""]
     lines += ["## Steps that failed", ""]
     if not report.not_working:
         lines += ["None.", ""]

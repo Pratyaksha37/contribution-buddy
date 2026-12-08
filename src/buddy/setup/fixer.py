@@ -12,11 +12,40 @@ from dataclasses import dataclass, field
 
 from buddy.models import Brain, BrainError
 from buddy.setup.policy import refusal_reason
-from buddy.setup.reader import Step
+from buddy.setup.reader import Step, installs_published_package
 from buddy.setup.sandbox import RunResult, Sandbox
 from buddy.text import parse_json_object, trim, wrap_untrusted
 
 MAX_FIXES = 3
+
+# Status of a step whose test suite ran to the end, with some tests failing. The setup works:
+# those tests fail before the person changes anything, so no fix is tried.
+RAN = "ran"
+WORKING = ("worked", "fixed", RAN)
+
+
+def failing_tests(output: str, limit: int = 10) -> list[str]:
+    """Names of failing tests from pytest's short summary (FAILED/ERROR lines)."""
+    names = re.findall(r"^(?:FAILED|ERROR) (\S+)", output, re.M)
+    return list(dict.fromkeys(names))[:limit]
+
+
+def test_summary(output: str) -> tuple[int, int] | None:
+    """(passed, failed) from the last test-run summary in the output, or None if no run finished."""
+    tail = output[-6000:]
+    if (m := list(re.finditer(r"^=+ (.*\b\d+ (?:passed|failed)\b.*) in [\d.]+s", tail, re.M))) or (
+        m := list(re.finditer(r"^Tests:\s+(.*\b\d+ (?:passed|failed)\b.*)$", tail, re.M))
+    ):  # pytest
+        line = m[-1].group(1)
+    else:
+        return None
+
+    def count(word: str) -> int:
+        return sum(int(n) for n in re.findall(rf"(\d+) {word}", line))
+
+    passed, failed = count("passed"), count("failed") + count("errors?")
+    return (passed, failed) if passed else None
+
 
 _APT = "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq {pkgs}"
 _TOOL_INSTALL = {
@@ -74,7 +103,7 @@ class Attempt:
 @dataclass
 class StepOutcome:
     step: Step
-    status: str  # worked | fixed | failed | refused | skipped
+    status: str  # worked | fixed | ran | failed | refused | skipped
     first: RunResult | None = None
     attempts: list[Attempt] = field(default_factory=list)
     why: str = ""
@@ -82,7 +111,7 @@ class StepOutcome:
     @property
     def working_commands(self) -> list[str]:
         """The commands that made this step work, in order."""
-        if self.status == "worked":
+        if self.status in ("worked", RAN):
             return [self.step.command]
         if self.status == "fixed":
             done: list[str] = []
@@ -183,19 +212,48 @@ def _commands(fix: Fix) -> tuple[tuple[str, ...], str]:
     return tuple(" ".join(c.split()) for c in fix.before), " ".join(fix.retry.split())
 
 
+def replaces_project(fix: Fix, own_names: set[str]) -> bool:
+    """True when a fix would install or remove the project's own package, replacing the cloned code."""
+    for cmd in (*fix.before, fix.retry):
+        for part in re.split(r"\s*(?:&&|\|\||;)\s*", cmd):
+            if installs_published_package(part, own_names):
+                return True
+            m = re.match(r"^(?:python3?\s+-m\s+)?pip3?\s+(?:install|uninstall)\s+(.*)$", part.strip())
+            if not m:
+                continue
+            for word in m.group(1).split():
+                word = word.strip("'\"")
+                if word.startswith(("-", ".", "/")) or "://" in word:
+                    continue  # options, the local clone, URLs
+                name = re.split(r"[\[<>=~!;]", word, maxsplit=1)[0].lower().replace("_", "-")
+                if name in own_names:
+                    return True
+    return False
+
+
 def run_step(
     step: Step,
     sandbox: Sandbox,
     brain: Brain | None = None,
     approve_fix: Callable[[Fix], bool] | None = None,
     timeout: float = 900,
+    own_names: set[str] | None = None,
 ) -> StepOutcome:
     """Run one step and, if it fails, try up to three fixes."""
+    own = own_names or set()
     first = sandbox.run(step.command, timeout=timeout)
     if first.refused:
         return StepOutcome(step, "refused", first, why=f"Not run: this command {first.refused}.")
     if first.ok:
         return StepOutcome(step, "worked", first)
+    if step.kind == "test" and (counts := test_summary(first.output)):
+        passed, failed = counts
+        return StepOutcome(
+            step,
+            RAN,
+            first,
+            why=f"The tests ran: {passed} passed, {failed} failed. These failures happen before any change of yours.",
+        )
     outcome = StepOutcome(step, "failed", first)
     last = first
     tried: list[Fix] = []
@@ -207,6 +265,11 @@ def run_step(
         if fix is None and brain is not None:
             fix = model_fix(brain, step, last, tried)
         if fix is None or _commands(fix) in done:
+            break
+        if replaces_project(fix, own):
+            outcome.why = (
+                "A suggested fix would replace the project's own code with a published version, so it was not run."
+            )
             break
         if fix.source == "Fixer agent" and approve_fix is not None and not approve_fix(fix):
             outcome.why = "A suggested fix was not approved."
