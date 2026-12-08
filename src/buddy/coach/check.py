@@ -13,7 +13,7 @@ from pathlib import Path
 from buddy.coach.changes import Change
 from buddy.coach.rules import Rule, RulesBundle
 from buddy.setup.helper import choose_steps
-from buddy.setup.reader import find_setup_steps
+from buddy.setup.reader import find_setup_steps, lint_steps_from_config
 from buddy.setup.sandbox import RunResult, Sandbox
 
 PASSED, FAILED, NOT_CHECKABLE = "passed", "failed", "not checkable"
@@ -57,6 +57,11 @@ def _code_files(files: list[str]) -> list[str]:
     return [f for f in files if not _DOC_PATH.search(f)]
 
 
+def _tool_missing(result: RunResult) -> bool:
+    out = result.output.lower()
+    return result.exit_code == 127 or "command not found" in out or "no module named" in out
+
+
 def check_rule(rule: Rule, change: Change, lint_results: list[RunResult]) -> RuleResult:
     text = rule.text.lower()
     if rule.kind == "commit_format":
@@ -87,7 +92,7 @@ def check_rule(rule: Rule, change: Change, lint_results: list[RunResult]) -> Rul
         if not code:
             return RuleResult(rule, NOT_CHECKABLE, "Your change has no code files.")
         if not re.search(
-            r"\b(add|write|include|update|cover|new)\b.*\btests?\b|\btests?\b.*\b(required|must|should be added)\b",
+            r"\b(add|added|adds|write|wrote|include|included|update|updated|cover|covered|new)\b.*\btests?\b|\btests?\b.*\b(required|must|should be added)\b",
             text,
         ):
             return RuleResult(rule, NOT_CHECKABLE, "Read this rule and check it yourself.")
@@ -105,6 +110,11 @@ def check_rule(rule: Rule, change: Change, lint_results: list[RunResult]) -> Rul
     if rule.kind == "style":
         if not lint_results:
             return RuleResult(rule, NOT_CHECKABLE, "No lint command could be run.")
+        missing = [r.command for r in lint_results if not r.ok and _tool_missing(r)]
+        if missing:
+            return RuleResult(
+                rule, NOT_CHECKABLE, f"The linter is not installed by the project's install step: {', '.join(missing)}"
+            )
         failed = [r.command for r in lint_results if not r.ok]
         if failed:
             return RuleResult(rule, FAILED, f"These checks failed in the sandbox: {', '.join(failed)}")
@@ -127,6 +137,10 @@ def run_checks_in_sandbox(
     """Install the project, then run its lint and test commands. Returns (lint results, all results)."""
     say = progress or (lambda _m: None)
     steps = choose_steps(find_setup_steps(repo))
+    if not any(s.kind == "lint" for s in steps):
+        # No lint command in the docs: use the one the linter's config implies, before the tests.
+        tests_at = next((i for i, s in enumerate(steps) if s.kind == "test"), len(steps))
+        steps[tests_at:tests_at] = lint_steps_from_config(repo)
     all_runs: list[RunResult] = []
     lint: list[RunResult] = []
     sandbox.start(repo)

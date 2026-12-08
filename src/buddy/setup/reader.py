@@ -240,6 +240,22 @@ def from_package_json(repo: Path) -> list[Step]:
     return steps
 
 
+def lint_steps_from_config(repo: Path) -> list[Step]:
+    """Lint commands implied by a linter's config, for projects whose docs do not name one."""
+    py = repo / "pyproject.toml"
+    lines = _read(py) if py.exists() else []
+    if any(re.match(r"\[tool\.ruff", ln) for ln in lines):
+        line = _line_of(lines, r"\[tool\.ruff")
+        return [
+            Step("ruff check .", "pyproject.toml", line, "lint"),
+            Step("ruff format --check .", "pyproject.toml", line, "lint"),
+        ]
+    for name in ("ruff.toml", ".ruff.toml"):
+        if (repo / name).exists():
+            return [Step("ruff check .", name, 1, "lint"), Step("ruff format --check .", name, 1, "lint")]
+    return []
+
+
 def from_python_files(repo: Path) -> list[Step]:
     steps: list[Step] = []
     py = repo / "pyproject.toml"

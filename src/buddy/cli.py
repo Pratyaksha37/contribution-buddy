@@ -219,6 +219,11 @@ def check(
             sandbox = DockerSandbox(detect_image(project), engine=ctx.settings.sandbox_engine)
             lint_runs, runs = run_checks_in_sandbox(project, sandbox, echo, timeout=timeout)
     report = check_change(bundle, change, runs, lint_runs)
+    if runs:
+        echo()
+        echo("Sandbox runs:")
+        for r in runs:
+            echo(f"  [{'PASS' if r.ok else 'FAIL'}] {r.command}")
     echo()
     echo("Rules:")
     for r in report.results:

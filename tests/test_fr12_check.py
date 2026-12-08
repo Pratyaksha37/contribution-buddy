@@ -65,8 +65,33 @@ def test_uncommitted_work_is_seen_but_commit_rules_wait(coach_repo: Path) -> Non
 def test_lint_and_tests_run_in_sandbox(coach_repo: Path) -> None:
     sb = FakeSandbox({"python -m pytest": [(1, "E   AssertionError\n1 failed")]})
     lint, runs = run_checks_in_sandbox(coach_repo, sb)
-    assert [r.command for r in runs] == ['pip install -e ".[dev]"', "python -m pytest"]
-    assert lint == [] and not runs[-1].ok
+    # The docs name no lint command, so the Ruff config in pyproject.toml supplies it.
+    assert [r.command for r in runs] == [
+        'pip install -e ".[dev]"',
+        "ruff check .",
+        "ruff format --check .",
+        "python -m pytest",
+    ]
+    assert [r.command for r in lint] == ["ruff check .", "ruff format --check ."] and not runs[-1].ok
+
+
+def test_lint_results_decide_the_style_rule(coach_repo: Path) -> None:
+    (coach_repo / "src/shop/__init__.py").write_text("def total(p):\n    return 0\n")
+    git(coach_repo, "commit", "-qam", "wip")
+    ok = run_checks_in_sandbox(coach_repo, FakeSandbox({}))[0]
+    assert _statuses(coach_repo, lint_runs=ok)["style"] == PASSED
+    bad = run_checks_in_sandbox(coach_repo, FakeSandbox({"ruff format --check .": [(1, "Would reformat: x.py")]}))[0]
+    assert _statuses(coach_repo, lint_runs=bad)["style"] == FAILED
+    gone = run_checks_in_sandbox(coach_repo, FakeSandbox({"ruff check .": [(127, "sh: 1: ruff: not found")]}))[0]
+    assert _statuses(coach_repo, lint_runs=gone)["style"] == NOT_CHECKABLE
+
+
+def test_template_checkbox_for_tests_is_checked_too(coach_repo: Path) -> None:
+    (coach_repo / "src/shop/__init__.py").write_text("def total(p):\n    return 0\n")
+    git(coach_repo, "commit", "-qam", "wip")
+    report = check_change(find_rules(coach_repo), read_change(coach_repo))
+    box = next(r for r in report.results if r.rule.text == "I added tests")
+    assert box.status == FAILED
 
 
 def test_cli_check_reports_and_drafts(coach_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -101,3 +126,5 @@ def test_cli_check_runs_tests_in_docker_and_explains_failures(
     assert "`python -m pytest` failed:" in res.output
     assert "ZeroDivisionError: division by zero" in res.output
     assert "[PASS] Every pull request must include tests" in res.output
+    assert "Sandbox runs:" in res.output and "[PASS] ruff check ." in res.output
+    assert "[FAIL] python -m pytest" in res.output
