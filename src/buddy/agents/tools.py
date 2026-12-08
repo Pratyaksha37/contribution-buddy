@@ -179,7 +179,10 @@ def run_setup(repo: str) -> dict[str, Any]:
 
 # ---------------------------------------------------------------------- PR Coach
 def show_rules(repo: str) -> dict[str, Any]:
-    """The project's contribution rules and AI-use policy, each with its file and line."""
+    """The project's contribution rules and AI-use policy, each with its file and line.
+
+    ``repo`` is a local folder path (for example the person's clone) or a GitHub link.
+    """
     from buddy.coach.rules import find_rules
 
     def run() -> dict[str, Any]:
@@ -195,7 +198,10 @@ def show_rules(repo: str) -> dict[str, Any]:
 
 
 def check_my_change(repo_path: str) -> dict[str, Any]:
-    """Check the person's local change against the project's rules (passed, failed or not checkable)."""
+    """Check the person's local change against the project's rules (passed, failed or not checkable).
+
+    ``repo_path`` is the local folder of the person's clone.
+    """
     from buddy.coach.changes import read_change
     from buddy.coach.check import check_change
     from buddy.coach.rules import find_rules
@@ -216,7 +222,10 @@ def check_my_change(repo_path: str) -> dict[str, Any]:
 
 
 def run_project_checks(repo_path: str) -> dict[str, Any]:
-    """Run the project's install, lint and test commands on the person's change, in a sandbox, after approval."""
+    """Run the project's install, lint and test commands on the person's change, in a sandbox, after approval.
+
+    ``repo_path`` is the local folder of the person's clone.
+    """
     from buddy.coach.check import run_checks_in_sandbox
     from buddy.coach.explain_log import explain_log
     from buddy.setup.helper import choose_steps
@@ -244,7 +253,10 @@ def run_project_checks(repo_path: str) -> dict[str, Any]:
 
 
 def draft_pr_description(repo_path: str, issue_url: str = "") -> dict[str, Any]:
-    """Draft a PR description that fills the project's PR template from the person's change."""
+    """Draft a PR description that fills the project's PR template from the person's change.
+
+    ``repo_path`` is the local folder of the person's clone; ``issue_url`` is optional.
+    """
     from buddy.coach.changes import read_change
     from buddy.coach.pr_writer import draft_pr
     from buddy.coach.rules import find_pr_template
