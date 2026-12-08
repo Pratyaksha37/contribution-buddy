@@ -1,0 +1,150 @@
+[
+  {
+    "project": "node-lock-mismatch",
+    "summary": "2 of 2 steps worked; tests ran.",
+    "verified": true,
+    "steps": [
+      {
+        "command": "npm ci",
+        "source": "README.md:6",
+        "status": "fixed",
+        "why": "The lock file did not match package.json.",
+        "fixes": [
+          {
+            "before": [],
+            "retry": "npm install",
+            "by": "known fix",
+            "worked": true
+          }
+        ]
+      },
+      {
+        "command": "npm test",
+        "source": "README.md:12",
+        "status": "worked",
+        "why": "",
+        "fixes": []
+      }
+    ]
+  },
+  {
+    "project": "py-missing-make",
+    "summary": "2 of 2 steps worked; tests ran.",
+    "verified": true,
+    "steps": [
+      {
+        "command": "make install",
+        "source": "CONTRIBUTING.md:6",
+        "status": "fixed",
+        "why": "The tool 'make' was not installed.",
+        "fixes": [
+          {
+            "before": [
+              "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq make"
+            ],
+            "retry": "make install",
+            "by": "known fix",
+            "worked": true
+          }
+        ]
+      },
+      {
+        "command": "make test",
+        "source": "CONTRIBUTING.md:12",
+        "status": "worked",
+        "why": "",
+        "fixes": []
+      }
+    ]
+  },
+  {
+    "project": "py-missing-pytest",
+    "summary": "2 of 2 steps worked; tests ran.",
+    "verified": true,
+    "steps": [
+      {
+        "command": "pip install -e .",
+        "source": "README.md:6",
+        "status": "worked",
+        "why": "",
+        "fixes": []
+      },
+      {
+        "command": "python -m pytest",
+        "source": "README.md:7",
+        "status": "fixed",
+        "why": "Python module 'pytest' was missing.",
+        "fixes": [
+          {
+            "before": [
+              "pip install pytest"
+            ],
+            "retry": "python -m pytest",
+            "by": "known fix",
+            "worked": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "project": "py-needs-database",
+    "summary": "1 of 2 steps worked; tests did not run.",
+    "verified": true,
+    "steps": [
+      {
+        "command": "pip install pytest",
+        "source": "README.md:6",
+        "status": "worked",
+        "why": "",
+        "fixes": []
+      },
+      {
+        "command": "python -m pytest",
+        "source": "README.md:7",
+        "status": "failed",
+        "why": "It failed with: E   KeyError: 'DATABASE_URL'",
+        "fixes": [
+          {
+            "before": [
+              "export DATABASE_URL=sqlite:///tmp/test.db"
+            ],
+            "retry": "python -m pytest",
+            "by": "Fixer agent",
+            "worked": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "project": "py-undeclared-yaml",
+    "summary": "2 of 2 steps worked; tests ran.",
+    "verified": true,
+    "steps": [
+      {
+        "command": "pip install -r requirements-dev.txt",
+        "source": "README.md:6",
+        "status": "worked",
+        "why": "",
+        "fixes": []
+      },
+      {
+        "command": "python -m pytest",
+        "source": "README.md:7",
+        "status": "fixed",
+        "why": "Python module 'yaml' was missing.",
+        "fixes": [
+          {
+            "before": [
+              "pip install pyyaml"
+            ],
+            "retry": "python -m pytest",
+            "by": "known fix",
+            "worked": true
+          }
+        ]
+      }
+    ]
+  }
+]

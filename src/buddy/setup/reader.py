@@ -297,12 +297,17 @@ def from_python_files(repo: Path) -> list[Step]:
     return steps
 
 
+_RELEASE_WORKFLOW = re.compile(r"(publish|release|deploy|pages)", re.IGNORECASE)
+
+
 def from_ci(repo: Path) -> list[Step]:
     steps: list[Step] = []
     wf_dir = repo / ".github" / "workflows"
     if not wf_dir.is_dir():
         return steps
     for wf in sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml"))):
+        if _RELEASE_WORKFLOW.search(wf.stem):
+            continue  # publishing a release is not part of a contributor's setup
         rel = wf.relative_to(repo).as_posix()
         lines = _read(wf)
         i = 0
@@ -351,6 +356,41 @@ def _norm(command: str) -> str:
     return c.replace("'", '"')
 
 
+def project_names(repo: Path) -> set[str]:
+    """The project's own package names, from pyproject.toml, setup.py and package.json."""
+    names: set[str] = set()
+    py = repo / "pyproject.toml"
+    if py.exists():
+        m = re.search(r"^\[project\][^\[]*?^name\s*=\s*[\"']([^\"']+)", py.read_text(errors="replace"), re.M | re.S)
+        if m:
+            names.add(m.group(1))
+    setup = repo / "setup.py"
+    if setup.exists():
+        m = re.search(r"\bname\s*=\s*[\"']([^\"']+)", setup.read_text(errors="replace"))
+        if m:
+            names.add(m.group(1))
+    pkg = repo / "package.json"
+    if pkg.exists():
+        try:
+            name = json.loads(pkg.read_text(errors="replace")).get("name")
+        except (ValueError, AttributeError):
+            name = None
+        if isinstance(name, str):
+            names.add(name)
+    return {n.lower().replace("_", "-") for n in names}
+
+
+def installs_published_package(command: str, names: set[str]) -> bool:
+    """True for "pip install <this project>": the user install from a registry, not a contributor setup."""
+    m = re.match(
+        r"^(?:python3?\s+-m\s+)?pip3?\s+install\s+(?:-U\s+|--upgrade\s+|--user\s+)*[\"']?([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?(?:[<>=~!].*)?[\"']?$",
+        command.strip(),
+    ) or re.match(
+        r"^(?:npm\s+(?:install|i)|yarn\s+add|pnpm\s+add)\s+(?:-g\s+|--global\s+|-D\s+)*(@?[\w./-]+)$", command.strip()
+    )
+    return m is not None and m.group(1).lower().replace("_", "-") in names
+
+
 def find_setup_steps(repo: Path) -> list[Step]:
     """All setup steps, docs first, ordered install -> build -> lint -> test, without duplicates."""
     gathered: list[Step] = []
@@ -360,6 +400,8 @@ def find_setup_steps(repo: Path) -> list[Step]:
     gathered += from_package_json(repo)
     gathered += from_makefile(repo)
     gathered += from_ci(repo)
+    own = project_names(repo)
+    gathered = [s for s in gathered if not installs_published_package(s.command, own)]
     seen: set[str] = set()
     unique: list[Step] = []
     for step in gathered:

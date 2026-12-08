@@ -78,3 +78,40 @@ def test_classify_and_image() -> None:
     assert classify("npm run build") == "build"
     assert detect_image(PROJECTS / "node-lock-mismatch") == "node:22-slim"
     assert detect_image(PROJECTS / "py-missing-make") == "python:3.12-slim"
+
+
+def test_user_install_of_the_project_itself_is_not_a_setup_step(make_repo) -> None:
+    # Like psf/requests: the README tells users to install the published package.
+    repo = make_repo(
+        {
+            "README.md": "## Install\n\n```console\n$ python -m pip install requests\n```\n",
+            "pyproject.toml": '[project]\nname = "requests"\n\n[project.optional-dependencies]\ndev = ["pytest"]\n',
+            "requirements-dev.txt": "pytest\n",
+            "tests/test_x.py": "def test_x():\n    pass\n",
+        }
+    )
+    commands = [s.command for s in find_setup_steps(repo)]
+    assert "python -m pip install requests" not in commands
+    assert 'pip install -e ".[dev]"' in commands and "pip install -r requirements-dev.txt" in commands
+
+
+def test_npm_user_install_of_the_project_is_not_a_setup_step(make_repo) -> None:
+    repo = make_repo(
+        {
+            "README.md": "```sh\nnpm install -g left-pad\n```\n",
+            "package.json": '{"name": "left-pad", "scripts": {"test": "node test.js"}}',
+        }
+    )
+    commands = [s.command for s in find_setup_steps(repo)]
+    assert "npm install -g left-pad" not in commands and "npm install" in commands
+
+
+def test_release_workflows_are_ignored(make_repo) -> None:
+    repo = make_repo(
+        {
+            ".github/workflows/publish.yml": "jobs:\n  b:\n    steps:\n      - run: python -m build\n",
+            ".github/workflows/ci.yml": "jobs:\n  t:\n    steps:\n      - run: python -m pytest\n",
+        }
+    )
+    sources = {s.source for s in find_setup_steps(repo)}
+    assert sources == {".github/workflows/ci.yml"}
