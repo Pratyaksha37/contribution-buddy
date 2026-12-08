@@ -112,6 +112,19 @@ def test_at_most_three_fixes_are_tried() -> None:
     assert "pip install d" not in sb.history
 
 
+def test_same_fix_with_new_wording_is_not_tried_twice() -> None:
+    answers = iter(
+        [
+            '{"before": "export DATABASE_URL=sqlite:///t.db", "retry": "python -m pytest", "why": "set it"}',
+            '{"before": "export  DATABASE_URL=sqlite:///t.db", "retry": "python -m pytest", "why": "set it again"}',
+        ]
+    )
+    brain = Brain(Settings(home=Path("/nonexistent")), model=ScriptedLlm(responder=lambda i, p: next(answers)))
+    sb = FakeSandbox({"python -m pytest": [(1, "needs a database")]})
+    outcome = run_step(Step("python -m pytest", "README.md", 3, "test"), sb, brain)
+    assert outcome.status == "failed" and len(outcome.attempts) == 1
+
+
 def test_model_fix_that_breaks_policy_is_not_run() -> None:
     brain = Brain(
         Settings(home=Path("/nonexistent")),

@@ -179,6 +179,10 @@ def model_fix(brain: Brain, step: Step, result: RunResult, tried: list[Fix]) -> 
     return Fix((before,) if before else (), retry, why, "Fixer agent")
 
 
+def _commands(fix: Fix) -> tuple[tuple[str, ...], str]:
+    return tuple(" ".join(c.split()) for c in fix.before), " ".join(fix.retry.split())
+
+
 def run_step(
     step: Step,
     sandbox: Sandbox,
@@ -196,12 +200,13 @@ def run_step(
     last = first
     tried: list[Fix] = []
     for _ in range(MAX_FIXES):
+        done = {_commands(f) for f in tried}  # same commands, even explained differently, are a repeat
         fix = known_fix(step.command, last.output)
-        if fix is not None and fix in tried:
+        if fix is not None and _commands(fix) in done:
             fix = None
         if fix is None and brain is not None:
             fix = model_fix(brain, step, last, tried)
-        if fix is None or fix in tried:
+        if fix is None or _commands(fix) in done:
             break
         if fix.source == "Fixer agent" and approve_fix is not None and not approve_fix(fix):
             outcome.why = "A suggested fix was not approved."
