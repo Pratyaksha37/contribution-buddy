@@ -21,6 +21,13 @@ def docker_ok() -> bool:
     return _DOCKER
 
 
+@pytest.fixture(autouse=True)
+def _no_real_model_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests run offline: a developer's own API keys or model settings must not leak in."""
+    for name in ("GROQ_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "BUDDY_MODEL", "BUDDY_FALLBACK_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     skip = pytest.mark.skip(reason="Docker is not running")
     for item in items:

@@ -87,7 +87,7 @@ class _CassetteLlm(BaseLlm):
         if self.next_key not in self.answers:
             raise BrainError(
                 "no recorded answer for this question; run once with BUDDY_LLM_MODE=record "
-                "and a GOOGLE_API_KEY to record it"
+                "and a model key (GROQ_API_KEY or GOOGLE_API_KEY) to record it"
             )
         text = self.answers[self.next_key]
         yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
@@ -98,6 +98,17 @@ def _is_busy(exc: BaseException) -> bool:
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
     text = str(exc)
     return code in (429, 503) or "RESOURCE_EXHAUSTED" in text or "UNAVAILABLE" in text or "rate limit" in text.lower()
+
+
+def to_llm(name: str) -> BaseLlm | str:
+    """Gemini names go straight to ADK; others (groq/..., ollama_chat/...) go through LiteLLM."""
+    if name.startswith("gemini"):
+        return name
+    import litellm
+    from google.adk.models.lite_llm import LiteLlm
+
+    litellm.suppress_debug_info = True  # no "Give Feedback" banner on errors
+    return LiteLlm(model=name)
 
 
 def short_error(exc: BaseException | None) -> str:
@@ -133,7 +144,7 @@ class Brain:
             self._cassette_llm = _CassetteLlm(answers=self._cassette)
             self._model = self._cassette_llm
         else:
-            self._model = settings.model
+            self._model = to_llm(settings.model)
 
     @property
     def llm(self) -> BaseLlm | str:
@@ -181,23 +192,12 @@ class Brain:
         if backup and backup != self.model_name and last is not None and _is_busy(last):
             self.notify(f"Switching to the backup model {backup}.")
             try:
-                return self._run(self._backup_llm(backup), agent, instruction, prompt)
+                return self._run(to_llm(backup), agent, instruction, prompt)
             except BrainError:
                 raise
             except Exception as exc:
                 last = exc
         raise BrainError(f"the model could not answer: {short_error(last)}") from last
-
-    @staticmethod
-    def _backup_llm(name: str) -> BaseLlm | str:
-        """Gemini backups go straight through ADK; others (Groq, Ollama) need LiteLLM."""
-        if name.startswith("gemini"):
-            return name
-        try:
-            from google.adk.models.lite_llm import LiteLlm
-        except ImportError as exc:  # pragma: no cover - optional dependency
-            raise BrainError("install the 'backup' extra to use a non-Gemini backup model") from exc
-        return LiteLlm(model=name)
 
     def _run(self, model: BaseLlm | str, agent: str, instruction: str, prompt: str) -> str:
         self.calls += 1

@@ -167,6 +167,12 @@ def test_brain_error_is_short_when_backup_also_fails(tmp_path: Path) -> None:
 def test_settings_default_models_and_backup_can_be_turned_off(tmp_path: Path) -> None:
     s = Settings.from_env({"BUDDY_HOME": str(tmp_path)})
     assert s.model == "gemini-3.5-flash" and s.fallback_model == "gemini-3.5-flash-lite"
+    groq = Settings.from_env({"BUDDY_HOME": str(tmp_path), "GROQ_API_KEY": "x"})
+    assert groq.model == "groq/openai/gpt-oss-120b" and groq.fallback_model == "groq/openai/gpt-oss-20b"
+    both = Settings.from_env({"BUDDY_HOME": str(tmp_path), "GROQ_API_KEY": "x", "GOOGLE_API_KEY": "y"})
+    assert both.model.startswith("groq/") and both.fallback_model == "gemini-3.5-flash"
+    chosen = Settings.from_env({"BUDDY_HOME": str(tmp_path), "GROQ_API_KEY": "x", "BUDDY_MODEL": "gemini-3.5-flash"})
+    assert chosen.model == "gemini-3.5-flash"
     off = Settings.from_env({"BUDDY_HOME": str(tmp_path), "BUDDY_FALLBACK_MODEL": ""})
     assert off.fallback_model is None
 
@@ -189,3 +195,13 @@ def test_redact_and_trim_and_json() -> None:
 def test_settings_hide_the_token() -> None:
     s = Settings.from_env({"GITHUB_TOKEN": "ghp_hidden", "BUDDY_HOME": "/tmp/x"})
     assert "ghp_hidden" not in repr(s) and s.github_token == "ghp_hidden"
+
+
+def test_non_gemini_models_go_through_litellm() -> None:
+    from google.adk.models.lite_llm import LiteLlm
+
+    from buddy.models.brain import to_llm
+
+    assert to_llm("gemini-3.5-flash") == "gemini-3.5-flash"
+    groq = to_llm("groq/openai/gpt-oss-120b")
+    assert isinstance(groq, LiteLlm) and groq.model == "groq/openai/gpt-oss-120b"

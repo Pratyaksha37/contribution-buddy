@@ -90,7 +90,7 @@ def setup(
         return typer.confirm(f"The Fixer agent suggests: {cmds}\nTry it?", default=True)
 
     if ctx.brain is None:
-        echo("No model is set up (GOOGLE_API_KEY), so only built-in fixes will be tried.")
+        echo("No model is set up (GROQ_API_KEY or GOOGLE_API_KEY), so only built-in fixes will be tried.")
     report = setup_project(
         project,
         lambda img: DockerSandbox(img, engine=engine, workspace_root=None),
@@ -414,7 +414,7 @@ def explain(issue: Annotated[str, typer.Argument(help="Link to the issue")]) -> 
     ctx = get_ctx()
     ref = parse_issue_url(issue)
     if ctx.brain is None:
-        echo("No model is set up (GOOGLE_API_KEY), so only related files are shown.")
+        echo("No model is set up (GROQ_API_KEY or GOOGLE_API_KEY), so only related files are shown.")
     echo(render_issue(explain_issue(ctx.github, ref, ctx.brain), ref.repo.url))
     ctx.close()
 
@@ -441,7 +441,9 @@ def chat() -> None:
 
     ctx = get_ctx()
     if ctx.brain is None:
-        echo("The chat needs a model. Get a free Gemini key from Google AI Studio and set GOOGLE_API_KEY.")
+        echo(
+            "The chat needs a model. Set GROQ_API_KEY (free at console.groq.com) or GOOGLE_API_KEY (free at aistudio.google.com)."
+        )
         raise typer.Exit(2)
     tools.configure(ctx, _terminal_approve)
     team = build_team(ctx.brain.llm)

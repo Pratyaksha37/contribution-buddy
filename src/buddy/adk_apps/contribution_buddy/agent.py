@@ -8,8 +8,9 @@ from __future__ import annotations
 from buddy.agents import tools
 from buddy.agents.team import build_team
 from buddy.app import Context
+from buddy.models.brain import to_llm
 
 _ctx = Context.from_env(notify=lambda _m: None)
 # ADK's confirmation step has already asked the person, so the tool itself may go ahead.
 tools.configure(_ctx, approve=lambda _what, _cmds: True)
-root_agent = build_team(_ctx.settings.model, confirm_in_adk=True)
+root_agent = build_team(to_llm(_ctx.settings.model), confirm_in_adk=True)

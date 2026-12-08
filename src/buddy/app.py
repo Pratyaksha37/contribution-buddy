@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
 
-from buddy.config import Settings
+from buddy.config import Settings, has_model_key
 from buddy.github import GitHub
 from buddy.models import Brain
 from buddy.store import Store
@@ -54,8 +54,7 @@ class Context:
         if self.brain_override is not None:
             return self.brain_override
         s = self.settings
-        has_key = bool(os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY"))
-        if s.llm_mode == "replay" or has_key:
+        if s.llm_mode == "replay" or has_model_key(dict(os.environ)):
             if os.environ.get("GEMINI_API_KEY") and not os.environ.get("GOOGLE_API_KEY"):
                 os.environ["GOOGLE_API_KEY"] = os.environ["GEMINI_API_KEY"]
             return Brain(s, self.store, notify=self.notify)

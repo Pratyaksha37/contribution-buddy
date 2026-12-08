@@ -578,14 +578,10 @@ source = { editable = "." }
 dependencies = [
     { name = "google-adk" },
     { name = "httpx" },
+    { name = "litellm" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "typer" },
-]
-
-[package.optional-dependencies]
-backup = [
-    { name = "litellm" },
 ]
 
 [package.dev-dependencies]
@@ -601,12 +597,11 @@ dev = [
 requires-dist = [
     { name = "google-adk", specifier = ">=2.16.0" },
     { name = "httpx", specifier = ">=0.29.0" },
-    { name = "litellm", marker = "extra == 'backup'", specifier = ">=1.70" },
+    { name = "litellm", specifier = ">=1.70" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "typer", specifier = ">=0.29.3" },
 ]
-provides-extras = ["backup"]
 
 [package.metadata.requires-dev]
 dev = [

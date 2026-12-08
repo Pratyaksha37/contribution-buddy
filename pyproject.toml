@@ -9,14 +9,11 @@ requires-python = ">=3.12"
 dependencies = [
     "google-adk>=2.16.0",
     "httpx>=0.29.0",
+    "litellm>=1.70",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
     "typer>=0.29.3",
 ]
-
-[project.optional-dependencies]
-# Backup models (Groq, Ollama) through ADK's LiteLLM connector.
-backup = ["litellm>=1.70"]
 
 [project.scripts]
 buddy = "buddy.cli:main"
