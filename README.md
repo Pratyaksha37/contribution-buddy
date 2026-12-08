@@ -57,6 +57,7 @@ The buddy never posts on GitHub. Commands only run inside the sandbox, and only 
 | `BUDDY_FALLBACK_MODEL` | Model used when the main one is busy or out of free quota, default `gemini-3.5-flash-lite`. A non-Gemini name such as `groq/llama-3.3-70b-versatile` goes through LiteLLM (needs the `backup` extra); empty turns the backup off |
 | `GITHUB_TOKEN` | Optional, raises GitHub's rate limit; never logged |
 | `BUDDY_HOME` | Where the cache and clones live, default `~/.contribution-buddy` |
+| `BUDDY_DEBUG` | Set to `1` to show library logs and tracebacks |
 | `BUDDY_LLM_MODE` | `live`, `record` or `replay` (recorded answers, used by tests) |
 
 ## Development

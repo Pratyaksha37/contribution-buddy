@@ -14,8 +14,11 @@ from buddy.github import GitHub
 from buddy.models import Brain
 from buddy.store import Store
 
+# The buddy catches model and HTTP errors and tells the user in one line, so library
+# tracebacks are hidden. Set BUDDY_DEBUG=1 to see them.
+_LIB_LEVEL = logging.DEBUG if os.environ.get("BUDDY_DEBUG") else logging.CRITICAL
 for _name in ("google_adk", "google.adk", "google_genai", "httpx"):
-    logging.getLogger(_name).setLevel(logging.ERROR)
+    logging.getLogger(_name).setLevel(_LIB_LEVEL)
 
 
 @dataclass
