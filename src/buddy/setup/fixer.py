@@ -1,0 +1,243 @@
+"""FR-09: when a setup step fails, read the error, try up to 3 fixes, and record what worked.
+
+Known errors are fixed by plain rules first. For anything else the Fixer agent proposes one
+command, which must pass the sandbox policy before it runs.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from buddy.models import Brain, BrainError
+from buddy.setup.policy import refusal_reason
+from buddy.setup.reader import Step
+from buddy.setup.sandbox import RunResult, Sandbox
+from buddy.text import parse_json_object, trim, wrap_untrusted
+
+MAX_FIXES = 3
+
+_APT = "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq {pkgs}"
+_TOOL_INSTALL = {
+    "make": _APT.format(pkgs="make"),
+    "gcc": _APT.format(pkgs="build-essential"),
+    "cc": _APT.format(pkgs="build-essential"),
+    "g++": _APT.format(pkgs="build-essential"),
+    "git": _APT.format(pkgs="git"),
+    "curl": _APT.format(pkgs="curl"),
+    "pkg-config": _APT.format(pkgs="pkg-config"),
+    "uv": "pip install uv",
+    "poetry": "pip install poetry",
+    "tox": "pip install tox",
+    "nox": "pip install nox",
+    "pytest": "pip install pytest",
+    "pre-commit": "pip install pre-commit",
+    "yarn": "corepack enable",
+    "pnpm": "corepack enable",
+}
+_MODULE_TO_PACKAGE = {
+    "yaml": "pyyaml",
+    "cv2": "opencv-python-headless",
+    "PIL": "pillow",
+    "sklearn": "scikit-learn",
+    "dateutil": "python-dateutil",
+    "bs4": "beautifulsoup4",
+    "dotenv": "python-dotenv",
+    "jwt": "pyjwt",
+    "Crypto": "pycryptodome",
+    "attr": "attrs",
+    "google.protobuf": "protobuf",
+}
+
+
+@dataclass(frozen=True)
+class Fix:
+    """A fix: commands to run first, then the command to retry (possibly changed)."""
+
+    before: tuple[str, ...]
+    retry: str
+    why: str
+    source: str  # "known fix" or "Fixer agent"
+
+
+@dataclass
+class Attempt:
+    fix: Fix
+    results: list[RunResult]
+
+    @property
+    def worked(self) -> bool:
+        return bool(self.results) and all(r.ok for r in self.results)
+
+
+@dataclass
+class StepOutcome:
+    step: Step
+    status: str  # worked | fixed | failed | refused | skipped
+    first: RunResult | None = None
+    attempts: list[Attempt] = field(default_factory=list)
+    why: str = ""
+
+    @property
+    def working_commands(self) -> list[str]:
+        """The commands that made this step work, in order."""
+        if self.status == "worked":
+            return [self.step.command]
+        if self.status == "fixed":
+            done: list[str] = []
+            for attempt in self.attempts:
+                done.extend(c for c in attempt.fix.before if c not in done)
+            last = self.attempts[-1]
+            return [*done, last.fix.retry]
+        return []
+
+
+def known_fix(step_command: str, output: str) -> Fix | None:
+    """Rules for common setup errors."""
+    m = re.search(r"No module named '?([A-Za-z_][\w.]*)'?", output)
+    if m:
+        module = m.group(1)
+        top = module.split(".")[0]
+        package = _MODULE_TO_PACKAGE.get(module) or _MODULE_TO_PACKAGE.get(top) or top.replace("_", "-")
+        return Fix((f"pip install {package}",), step_command, f"Python module '{module}' was missing.", "known fix")
+    m = re.search(r"(?:^|\s|:)([\w.+-]+): (?:command )?not found", output, re.MULTILINE)
+    if m is None:
+        m = re.search(r"unable to execute '([\w.+-]+)'|exec: \"([\w.+-]+)\": executable file not found", output)
+    if m:
+        tool = next(g for g in m.groups() if g)
+        if tool in _TOOL_INSTALL:
+            return Fix((_TOOL_INSTALL[tool],), step_command, f"The tool '{tool}' was not installed.", "known fix")
+    if re.search(r"command '(x86_64-linux-gnu-)?gcc' failed|gcc: (error|not found)|error: command 'cc' failed", output):
+        return Fix((_TOOL_INSTALL["gcc"],), step_command, "A C compiler was needed to build a package.", "known fix")
+    if "pg_config executable not found" in output:
+        return Fix(
+            (_APT.format(pkgs="libpq-dev build-essential"),),
+            step_command,
+            "PostgreSQL headers were needed.",
+            "known fix",
+        )
+    if re.search(
+        r"npm ci.{0,80}(can only install|in sync)|`npm ci` can only install"
+        r"|lock file's .* does not satisfy|package-lock\.json.{0,40}(out of sync|not in sync)",
+        output,
+        re.DOTALL,
+    ) and step_command.startswith("npm ci"):
+        return Fix(
+            (),
+            step_command.replace("npm ci", "npm install", 1),
+            "The lock file did not match package.json.",
+            "known fix",
+        )
+    if (
+        "ERESOLVE" in output
+        and re.match(r"npm (install|ci|i)\b", step_command)
+        and "--legacy-peer-deps" not in step_command
+    ):
+        return Fix((), step_command + " --legacy-peer-deps", "npm could not settle package versions.", "known fix")
+    if (
+        "externally-managed-environment" in output
+        and step_command.startswith("pip")
+        and "--break-system-packages" not in step_command
+    ):
+        return Fix(
+            (), step_command + " --break-system-packages", "The system Python refuses pip installs.", "known fix"
+        )
+    return None
+
+
+FIXER_INSTRUCTION = (
+    "You help a beginner get an open-source project running inside a Debian-based Docker "
+    "container where they are root, in the folder /work. A setup command failed. Propose ONE "
+    "shell command to run before retrying it, or a corrected version of the command itself. "
+    "Do not use sudo, docker, ssh, or pipe downloads into a shell, and never write outside /work. "
+    'Answer only with JSON: {"before": "<command or empty>", "retry": "<command to retry>", '
+    '"why": "<one plain sentence>"}. If you cannot help, answer {"before": "", "retry": "", "why": "<reason>"}.'
+)
+
+
+def model_fix(brain: Brain, step: Step, result: RunResult, tried: list[Fix]) -> Fix | None:
+    tried_text = "\n".join(f"- before: {f.before} retry: {f.retry}" for f in tried) or "nothing yet"
+    prompt = (
+        f"Failed command: {step.command}\n"
+        f"Exit code: {result.exit_code}\n"
+        f"Fixes already tried (do not repeat them):\n{tried_text}\n\n"
+        f"Error output:\n{wrap_untrusted('sandbox output', trim(result.output, 4000))}"
+    )
+    try:
+        data = parse_json_object(brain.ask("setup_fixer", FIXER_INSTRUCTION, prompt))
+    except (BrainError, ValueError):
+        return None
+    before = str(data.get("before") or "").strip()
+    retry = str(data.get("retry") or "").strip() or step.command
+    why = str(data.get("why") or "Suggested by the Fixer agent.").strip()
+    if not before and retry == step.command:
+        return None
+    for cmd in filter(None, (before, retry)):
+        if refusal_reason(cmd) is not None:
+            return None
+    return Fix((before,) if before else (), retry, why, "Fixer agent")
+
+
+def run_step(
+    step: Step,
+    sandbox: Sandbox,
+    brain: Brain | None = None,
+    approve_fix: Callable[[Fix], bool] | None = None,
+    timeout: float = 900,
+) -> StepOutcome:
+    """Run one step and, if it fails, try up to three fixes."""
+    first = sandbox.run(step.command, timeout=timeout)
+    if first.refused:
+        return StepOutcome(step, "refused", first, why=f"Not run: this command {first.refused}.")
+    if first.ok:
+        return StepOutcome(step, "worked", first)
+    outcome = StepOutcome(step, "failed", first)
+    last = first
+    tried: list[Fix] = []
+    for _ in range(MAX_FIXES):
+        fix = known_fix(step.command, last.output)
+        if fix is not None and fix in tried:
+            fix = None
+        if fix is None and brain is not None:
+            fix = model_fix(brain, step, last, tried)
+        if fix is None or fix in tried:
+            break
+        if fix.source == "Fixer agent" and approve_fix is not None and not approve_fix(fix):
+            outcome.why = "A suggested fix was not approved."
+            break
+        tried.append(fix)
+        results = []
+        for cmd in fix.before:
+            r = sandbox.run(cmd, timeout=timeout)
+            results.append(r)
+            if not r.ok:
+                break
+        if all(r.ok for r in results):
+            results.append(sandbox.run(fix.retry, timeout=timeout))
+        attempt = Attempt(fix, results)
+        outcome.attempts.append(attempt)
+        last = results[-1]
+        if attempt.worked:
+            outcome.status = "fixed"
+            outcome.why = fix.why
+            return outcome
+    if not outcome.why:
+        outcome.why = explain_failure_briefly(last)
+    return outcome
+
+
+_EXCEPTION_LINE = re.compile(r"^(E\s+)?([\w.]*(Error|Exception)|npm ERR!|error(\[\w+\])?:|fatal:)", re.IGNORECASE)
+
+
+def explain_failure_briefly(result: RunResult) -> str:
+    if result.timed_out:
+        return "The command took too long and was stopped."
+    lines = [ln.strip() for ln in result.output.splitlines() if ln.strip()]
+    for ln in lines:
+        if _EXCEPTION_LINE.match(ln):
+            return f"It failed with: {ln[:300]}"
+    for ln in reversed(lines):
+        if re.search(r"error|fail|not found|missing|denied|refused|cannot|could not", ln, re.IGNORECASE):
+            return f"It ended with: {ln[:300]}"
+    return f"It exited with code {result.exit_code}." + (f" Last line: {lines[-1][:300]}" if lines else "")
