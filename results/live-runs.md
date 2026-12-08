@@ -32,3 +32,14 @@ What the runs changed:
 - Library tracebacks are hidden; errors are one short line (`BUDDY_DEBUG=1` shows them).
 - The first database sample only checked the variable's name, so the model "fixed" it with a fake
   URL. The sample now needs a real server, and the buddy correctly reports it as failed.
+
+## Live Groq runs, 2026-12-08
+
+Free-tier Groq key, model `groq/openai/gpt-oss-120b` unless noted.
+
+| Command | Result | Time |
+| --- | --- | --- |
+| `buddy explain-log` on the same failing log | Correct cause, quoted the two log lines | 6.5 to 7 s (`qwen3.8-27b`: 5.4 s) |
+| `buddy chat`: rules of `fixtures/coach-project` | Handed off to the PR Coach; all 8 rules with file and line, AI-use policy first. `qwen3.8-27b` failed at the tool call | 8.5 s |
+| Same chat, 3 runs in a row | 1st correct; 2nd asked for a GitHub link instead of the local path (tool descriptions fixed after); 3rd hit Groq's per-minute limit | — |
+| `buddy setup fixtures/projects/py-needs-database` | Failed as expected, reason recorded; the Fixer repeated one fix, so repeats are now skipped | 15 s (Gemini: 52 s) |
