@@ -162,6 +162,25 @@ def test_buddy_chat_talks_to_the_coordinator(tmp_path: Path, monkeypatch: pytest
     assert "coordinator> Are you looking for an issue" in res.output
 
 
+def test_buddy_chat_keeps_going_when_the_model_is_busy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from buddy.models import Brain
+
+    calls = {"n": 0}
+
+    def respond(instruction: str, prompt: str) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("503 UNAVAILABLE. {'error': 'high demand'}")
+        return "Back again. What are you working on?"
+
+    brain = Brain(Settings(home=tmp_path), model=ScriptedLlm(responder=respond))
+    monkeypatch.setattr(cli, "_ctx_factory", lambda: Context(Settings(home=tmp_path), brain_override=brain))
+    res = CliRunner().invoke(cli.app, ["chat"], input="hello\nhello again\nquit\n")
+    assert res.exit_code == 0, res.output
+    assert "could not answer (503 UNAVAILABLE)" in res.output
+    assert "coordinator> Back again" in res.output
+
+
 def test_adk_web_entry_point_builds_the_team(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("BUDDY_HOME", str(tmp_path))
     import importlib

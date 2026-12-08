@@ -437,6 +437,7 @@ def chat() -> None:
 
     from buddy.agents import tools
     from buddy.agents.team import build_team
+    from buddy.models.brain import short_error
 
     ctx = get_ctx()
     if ctx.brain is None:
@@ -460,11 +461,14 @@ def chat() -> None:
             if text.strip().lower() in ("quit", "exit", "q"):
                 break
             message = types.Content(role="user", parts=[types.Part(text=text)])
-            async for event in runner.run_async(user_id="me", session_id=session.id, new_message=message):
-                if event.content and event.content.parts and not event.partial and event.author != "user":
-                    said = "".join(p.text for p in event.content.parts if p.text and not p.thought)
-                    if said.strip():
-                        echo(f"{event.author}> {said.strip()}")
+            try:
+                async for event in runner.run_async(user_id="me", session_id=session.id, new_message=message):
+                    if event.content and event.content.parts and not event.partial and event.author != "user":
+                        said = "".join(p.text for p in event.content.parts if p.text and not p.thought)
+                        if said.strip():
+                            echo(f"{event.author}> {said.strip()}")
+            except Exception as exc:  # model busy or out of quota: keep the chat going
+                echo(f"buddy> The model could not answer ({short_error(exc)}). Please ask again in a moment.")
         await runner.close()
 
     asyncio.run(loop())

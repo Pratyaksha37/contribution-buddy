@@ -100,7 +100,7 @@ def _is_busy(exc: BaseException) -> bool:
     return code in (429, 503) or "RESOURCE_EXHAUSTED" in text or "UNAVAILABLE" in text or "rate limit" in text.lower()
 
 
-def _short(exc: BaseException | None) -> str:
+def short_error(exc: BaseException | None) -> str:
     """First line of an error, without the long JSON body model hosts attach."""
     return str(exc).split("{", 1)[0].strip().rstrip(".") or type(exc).__name__
 
@@ -186,7 +186,7 @@ class Brain:
                 raise
             except Exception as exc:
                 last = exc
-        raise BrainError(f"the model could not answer: {_short(last)}") from last
+        raise BrainError(f"the model could not answer: {short_error(last)}") from last
 
     @staticmethod
     def _backup_llm(name: str) -> BaseLlm | str:
