@@ -219,7 +219,7 @@ uv run adk web src/buddy/adk_apps
 ## Project status
 
 All three helpers and the coordinator are built and covered by offline tests. Live runs against GitHub, Groq and Gemini are recorded in
-[results/live-runs.md](results/live-runs.md).
+[results/live-runs.md](https://github.com/Pratyaksha37/contribution-buddy/blob/main/results/live-runs.md).
 
 ### Results of the quality checks
 
@@ -229,7 +229,7 @@ All three helpers and the coordinator are built and covered by offline tests. Li
 | Setup Helper | Of 10 real projects, how many end with tests running in the sandbox | 7 of 10 | **10 of 10** (6 of 10 before the fixes the first run led to) |
 | Sources | Every link the buddy shows opens | All | **21 of 21** across `find`, `explain` and `review` |
 
-See [results/live-runs.md](results/live-runs.md) for every case.
+See [results/live-runs.md](https://github.com/Pratyaksha37/contribution-buddy/blob/main/results/live-runs.md) for every case.
 
 ## Development
 
@@ -261,4 +261,4 @@ fixtures/     sample projects and recorded GitHub data
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/Pratyaksha37/contribution-buddy/blob/main/LICENSE)
