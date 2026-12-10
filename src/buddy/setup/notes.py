@@ -47,7 +47,7 @@ def verify(
     results: list[RunResult] = []
     try:
         failed_cmds: set[str] = set()
-        test_runs = {o.step.command for o in report.working if o.status == RAN}
+        test_runs = {o.working_commands[-1] for o in report.working if o.status == RAN}
         for cmd in report.working_script():
             r = sandbox.run(cmd, timeout=timeout)
             results.append(r)
@@ -92,7 +92,8 @@ def render(report: SetupReport, now: dt.datetime | None = None) -> str:
         note = f" (fixed: {o.why})" if o.status == "fixed" else (f" ({o.why})" if o.status == RAN else "")
         lines.append(f"{i}. From `{o.step.cite}`{note}")
         lines += ["", _code("\n".join(o.working_commands)), ""]
-        failing = failing_tests(o.first.output) if o.status == RAN and o.first else []
+        last = o.last_result
+        failing = failing_tests(last.output) if o.status == RAN and last else []
         if failing:
             lines += ["   Tests that already fail (not caused by you):", "", *(f"   - `{n}`" for n in failing), ""]
     lines += ["## Steps that failed", ""]

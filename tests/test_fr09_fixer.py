@@ -225,3 +225,47 @@ def test_fixes_that_replace_the_project_with_a_published_version_are_not_run() -
     outcome = run_step(Step("make test", "Makefile", 4, "test"), sb, brain, own_names=own)
     assert outcome.status == "failed" and outcome.attempts == [] and "published version" in outcome.why
     assert sb.history == ["make test"]
+
+
+def test_known_fixes_for_git_versions_and_system_libraries() -> None:
+    scm = known_fix(
+        "uv sync",
+        "LookupError: Error getting the version from source `vcs`: setuptools-scm was unable to detect version for /work.",
+    )
+    assert scm is not None and "install -y -qq git" in scm.before[0]
+    # tqdm: the missing library is fixed, not the unrelated skipped keras test in the same output.
+    out = "SKIPPED [1] tests_keras.py:9: No module named 'keras'\nE   ImportError: libtk8.6.so: cannot open shared object file: No such file or directory"
+    lib = known_fix("tox", out)
+    assert lib is not None and lib.before[0].endswith("tk") and "libtk" in lib.why
+    assert known_fix("x", "libunknownthing.so.1: cannot open shared object file") is None
+
+
+def test_tests_still_run_when_another_install_worked(make_repo) -> None:
+    repo = make_repo(
+        {
+            "CONTRIBUTING.md": "```sh\npip install -e .\npip install -r dev.txt\npython -m pytest\n```\n",
+            "dev.txt": "nothing\n",
+        }
+    )
+
+    def make(image: str) -> FakeSandbox:
+        return FakeSandbox({"pip install -r dev.txt": [(1, "ERROR: weird failure")]})
+
+    report = setup_project(repo, make, "python:3.12-slim")
+    statuses = {o.step.command: o.status for o in report.outcomes}
+    assert statuses["pip install -e ."] == "worked" and statuses["pip install -r dev.txt"] == "failed"
+    assert statuses["python -m pytest"] == "worked"
+
+
+def test_tests_that_run_after_a_fix_count_as_ran() -> None:
+    # Like python-attrs/attrs: pytest was missing, and once installed the suite ran with 3 old failures.
+    summary = "FAILED tests/test_packaging.py::test_x - ValueError\n==== 3 failed, 1418 passed in 3.47s ===="
+    box = FakeSandbox(
+        {
+            "python -m pytest": [(1, "No module named pytest"), (1, summary)],
+            "pip install pytest": [(0, "")],
+        }
+    )
+    out = run_step(Step("python -m pytest", "pyproject.toml", 1, "test"), box)
+    assert out.status == "ran" and "1418 passed, 3 failed" in out.why
+    assert out.working_commands == ["pip install pytest", "python -m pytest"]

@@ -109,11 +109,18 @@ class StepOutcome:
     why: str = ""
 
     @property
+    def last_result(self) -> RunResult | None:
+        """The output of the final command run for this step."""
+        if self.attempts and self.attempts[-1].results:
+            return self.attempts[-1].results[-1]
+        return self.first
+
+    @property
     def working_commands(self) -> list[str]:
         """The commands that made this step work, in order."""
-        if self.status in ("worked", RAN):
+        if self.status == "worked" or (self.status == RAN and not self.attempts):
             return [self.step.command]
-        if self.status == "fixed":
+        if self.status in ("fixed", RAN):
             done: list[str] = []
             for attempt in self.attempts:
                 done.extend(c for c in attempt.fix.before if c not in done)
@@ -122,8 +129,43 @@ class StepOutcome:
         return []
 
 
+# Shared libraries that slim images lack, and the Debian package that provides each.
+_LIBRARY_PACKAGE = {
+    "tk": "tk",
+    "tcl": "tcl",
+    "GL": "libgl1",
+    "glib": "libglib2.0-0",
+    "gthread": "libglib2.0-0",
+    "X11": "libx11-6",
+    "Xext": "libxext6",
+    "SM": "libsm6",
+    "Xrender": "libxrender1",
+    "gomp": "libgomp1",
+    "sndfile": "libsndfile1",
+    "magic": "libmagic1",
+    "cairo": "libcairo2",
+}
+
+
 def known_fix(step_command: str, output: str) -> Fix | None:
     """Rules for common setup errors."""
+    if re.search(
+        r"setuptools[-_]scm was unable to detect version|Error getting the version from source `vcs`"
+        r"|unable to detect version for /work",
+        output,
+    ):
+        return Fix(
+            (_TOOL_INSTALL["git"],),
+            step_command,
+            "The project reads its version from Git, and Git was not installed.",
+            "known fix",
+        )
+    m = re.search(r"lib([A-Za-z]+?)(?:-?[\d.]+)?\.so[\d.]*: cannot open shared object file", output)
+    if m and m.group(1) in _LIBRARY_PACKAGE:
+        package = _LIBRARY_PACKAGE[m.group(1)]
+        return Fix(
+            (_APT.format(pkgs=package),), step_command, f"The system library lib{m.group(1)} was missing.", "known fix"
+        )
     m = re.search(r"No module named '?([A-Za-z_][\w.]*)'?", output)
     if m:
         module = m.group(1)
@@ -289,6 +331,14 @@ def run_step(
         if attempt.worked:
             outcome.status = "fixed"
             outcome.why = fix.why
+            return outcome
+        if step.kind == "test" and (counts := test_summary(last.output)):
+            passed, failed = counts
+            outcome.status = RAN
+            outcome.why = (
+                f"After the fix ({fix.why.rstrip('.')}), the tests ran: {passed} passed, {failed} failed. "
+                "These failures happen before any change of yours."
+            )
             return outcome
     if not outcome.why:
         outcome.why = explain_failure_briefly(last)
