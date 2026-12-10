@@ -114,3 +114,34 @@ def test_claim_phrases() -> None:
         assert is_claim(text), text
     for text in ["This is still broken", "Can I ask a question?", "I'll check the logs later today"]:
         assert not is_claim(text), text
+
+
+def test_claims_missed_in_the_live_hand_check() -> None:
+    # Real comments on issues the buddy wrongly showed as free on 2026-12-09.
+    for text in [
+        "> Would it be OK if I start with **1** Sure, you can creat a PR and make the corrections.",
+        "I would add the validator to the existing Config validation path while preserving the semantics.",
+        "@lyn1dev thank you for AGENTS.md (#299). Would you like this one? It's docs only.",
+        "@lyn1dev checking in on the exit-code table I offered you on 27 November.",
+        "Thanks for merging #555! To make sure I start in the right place: should the test go here?",
+    ]:
+        assert is_claim(text), text
+    for text in [
+        "Would it be possible to add a flag?",
+        "I would expect this to return 0.",
+        "You can reproduce it with a PR build.",
+    ]:
+        assert not is_claim(text), text
+
+
+def test_closed_issues_and_claimed_labels_are_taken() -> None:
+    routes = {
+        **ROUTES,
+        "/repos/o/r/issues/4": {"state": "closed", "assignees": [], "labels": []},
+        "/repos/o/r/issues/5": {"state": "open", "assignees": [], "labels": [{"name": "stage/020-claimed"}]},
+    }
+    gh = fake_github(routes)
+    closed = check_taken(gh, _issue(4, comments=1), NOW)
+    assert closed.taken and closed.reasons[0].text == "It has been closed."
+    labelled = check_taken(gh, _issue(5, comments=1), NOW)
+    assert labelled.taken and "stage/020-claimed" in labelled.reasons[0].text
