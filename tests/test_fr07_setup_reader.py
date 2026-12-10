@@ -65,7 +65,8 @@ def test_host_only_and_placeholder_commands_are_skipped() -> None:
 def test_console_blocks_keep_only_prompt_lines(make_repo) -> None:
     repo = make_repo(
         {
-            "README.md": "## Setup\n\n```console\n$ pip install -r requirements.txt\nCollecting x\npip install fake-output-line\n```\n"
+            "README.md": "## Setup\n\n```console\n$ pip install -r requirements.txt\nCollecting x\npip install fake-output-line\n```\n",
+            "requirements.txt": "pytest\n",
         }
     )
     assert [s.command for s in find_setup_steps(repo)] == ["pip install -r requirements.txt"]
@@ -115,3 +116,42 @@ def test_release_workflows_are_ignored(make_repo) -> None:
     )
     sources = {s.source for s in find_setup_steps(repo)}
     assert sources == {".github/workflows/ci.yml"}
+
+
+def test_steps_that_use_missing_files_are_skipped(make_repo) -> None:
+    # Like Textualize/rich: the docs name a requirements.txt that the repository no longer has.
+    repo = make_repo(
+        {
+            "CONTRIBUTING.md": "```sh\nuv sync\nuv pip install -r requirements.txt\npip install -r dev.txt\n```\n",
+            "dev.txt": "x\n",
+        }
+    )
+    assert [s.command for s in find_setup_steps(repo)] == ["uv sync", "pip install -r dev.txt"]
+
+
+def test_docs_servers_and_special_test_modes_are_not_the_test_step(make_repo) -> None:
+    from buddy.setup.helper import choose_steps
+
+    # Like python-attrs/attrs and pallets/click.
+    repo = make_repo(
+        {
+            "CONTRIBUTING.md": "```sh\ntox run -e docs-watch\ntox r -e stress\ntox r -e random\n```\n",
+            "pyproject.toml": '[project]\nname = "x"\n\n[tool.pytest.ini_options]\naddopts = ""\n',
+        }
+    )
+    tests = [s.command for s in choose_steps(find_setup_steps(repo)) if s.kind == "test"]
+    assert tests == ["python -m pytest"]
+
+
+def test_a_plain_test_runner_backs_up_a_tox_step_from_the_docs(make_repo) -> None:
+    from buddy.setup.helper import choose_steps
+
+    # Like tqdm/tqdm: CONTRIBUTING says tox, and pyproject configures pytest.
+    repo = make_repo(
+        {
+            "CONTRIBUTING.md": "```sh\ntox --skip-missing-interpreters\n```\n",
+            "pyproject.toml": '[project]\nname = "x"\n\n[tool.pytest.ini_options]\naddopts = ""\n',
+        }
+    )
+    tests = [s.command for s in choose_steps(find_setup_steps(repo)) if s.kind == "test"]
+    assert tests == ["tox --skip-missing-interpreters", "python -m pytest"]

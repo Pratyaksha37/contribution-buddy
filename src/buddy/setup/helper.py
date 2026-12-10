@@ -44,18 +44,43 @@ def _origin(step: Step) -> int:
     return 1  # package files and Makefile
 
 
+_NOT_THE_TEST_SUITE = re.compile(
+    r"(watch|serve|livereload|\bdocs?\b|docs?[-_]|[-_]docs?\b|bench|stress|random|release|publish|coverage[-_ ]html)",
+    re.IGNORECASE,
+)
+
+
+def _test_preference(step: Step) -> int:
+    """Plain test runners first: they run the normal suite and are easiest to read."""
+    c = step.command
+    if re.search(r"\b(pytest|npm (run )?test|yarn test|pnpm test|go test|cargo test)\b", c):
+        return 0
+    if re.search(r"\bmake (test|check)\b", c):
+        return 1
+    return 2
+
+
 def choose_steps(steps: list[Step], include_tests: bool = True) -> list[Step]:
     """For each kind of step, use the best source that has it: docs, then package files, then CI."""
     chosen: list[Step] = []
     # "other" commands (running a server, a demo) are left out: they may never finish.
     for kind in ("install", "build", "lint", "test"):
         of_kind = [s for s in steps if s.kind == kind]
+        if kind == "test":
+            # Docs servers never finish, and stress or random-order runs are not the normal test suite.
+            of_kind = [s for s in of_kind if not _NOT_THE_TEST_SUITE.search(s.command)]
         if not of_kind or (kind == "test" and not include_tests):
             continue
         best = min(_origin(s) for s in of_kind)
         picked = [s for s in of_kind if _origin(s) == best]
         if kind == "test":
-            picked = picked[:2]  # test commands are slow
+            picked = sorted(picked, key=_test_preference)[:2]  # test commands are slow
+            if all(_test_preference(s) for s in picked):
+                # Wrappers like tox can fail for reasons unrelated to the tests (missing Pythons,
+                # coverage uploads). A plain runner from another file is the fallback; it is
+                # skipped when the tests already ran.
+                plain = [s for s in of_kind if not _test_preference(s)]
+                picked += sorted(plain, key=_origin)[:1]
         chosen.extend(picked)
     return chosen
 
@@ -85,11 +110,11 @@ def setup_project(
     sandbox = make_sandbox(image)
     sandbox.start(project)
     try:
-        install_failed = False
+        install_failed = install_worked = False
         tests_ran: str | None = None
         own = project_names(project)
         for step in steps:
-            if step.kind == "test" and install_failed:
+            if step.kind == "test" and install_failed and not install_worked:
                 report.outcomes.append(StepOutcome(step, "skipped", why="An install step failed first."))
                 continue
             if step.kind == "test" and tests_ran:
@@ -101,8 +126,10 @@ def setup_project(
             outcome = run_step(step, sandbox, brain, approve_fix, timeout=timeout, own_names=own)
             say(f"  -> {outcome.status}" + (f": {outcome.why}" if outcome.status == RAN else ""))
             report.outcomes.append(outcome)
-            if outcome.status not in WORKING and step.kind == "install":
-                install_failed = True
+            if step.kind == "install":
+                # The docs often list alternative ways to install; one that works is enough to try the tests.
+                install_failed |= outcome.status not in WORKING
+                install_worked |= outcome.status in WORKING
             if outcome.status in WORKING and step.kind == "test":
                 tests_ran = step.command
     finally:
