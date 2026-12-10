@@ -92,7 +92,7 @@ def check_rule(rule: Rule, change: Change, lint_results: list[RunResult]) -> Rul
         if not code:
             return RuleResult(rule, NOT_CHECKABLE, "Your change has no code files.")
         if not re.search(
-            r"\b(add|added|adds|write|wrote|include|included|update|updated|cover|covered|new)\b.*\btests?\b|\btests?\b.*\b(required|must|should be added)\b",
+            r"\b(add|added|adds|write|wrote|include|included|update|updated|cover|covered|new|ensure|ensured|there are)\b.*\btests?(\(s\))?(\b|\s|$)|\btests?\b.*\b(required|must|should be added)\b",
             text,
         ):
             return RuleResult(rule, NOT_CHECKABLE, "Read this rule and check it yourself.")

@@ -128,3 +128,13 @@ def test_cli_check_runs_tests_in_docker_and_explains_failures(
     assert "[PASS] Every pull request must include tests" in res.output
     assert "Sandbox runs:" in res.output and "[PASS] ruff check ." in res.output
     assert "[FAIL] python -m pytest" in res.output
+
+
+def test_template_wording_with_tests_in_brackets_is_checked() -> None:
+    from buddy.coach.changes import Change
+    from buddy.coach.check import check_rule
+    from buddy.coach.rules import Rule
+
+    rule = Rule("tests", "ensured there are test(s) validating the fix", ".github/PULL_REQUEST_TEMPLATE.md", 8)
+    change = Change(base="abc", files=["src/tox/config.py"], commits=[])
+    assert check_rule(rule, change, []).status == FAILED
