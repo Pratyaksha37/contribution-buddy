@@ -160,6 +160,13 @@ def known_fix(step_command: str, output: str) -> Fix | None:
             "The project reads its version from Git, and Git was not installed.",
             "known fix",
         )
+    if re.search(r"no such option: --group", output) and "--group" in step_command:
+        return Fix(
+            ("pip install -q --upgrade pip",),
+            step_command,
+            "The image's pip was too old for `--group` (it needs pip 25.1 or later).",
+            "known fix",
+        )
     m = re.search(r"lib([A-Za-z]+?)(?:-?[\d.]+)?\.so[\d.]*: cannot open shared object file", output)
     if m and m.group(1) in _LIBRARY_PACKAGE:
         package = _LIBRARY_PACKAGE[m.group(1)]

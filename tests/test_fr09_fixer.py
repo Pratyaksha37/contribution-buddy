@@ -269,3 +269,10 @@ def test_tests_that_run_after_a_fix_count_as_ran() -> None:
     out = run_step(Step("python -m pytest", "pyproject.toml", 1, "test"), box)
     assert out.status == "ran" and "1418 passed, 3 failed" in out.why
     assert out.working_commands == ["pip install pytest", "python -m pytest"]
+
+
+def test_old_pip_is_upgraded_for_dependency_groups() -> None:
+    fix = known_fix("pip install --group dev", "Usage: pip install [options]\n\nno such option: --group")
+    assert (
+        fix is not None and fix.before == ("pip install -q --upgrade pip",) and fix.retry == "pip install --group dev"
+    )
