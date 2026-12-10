@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -108,6 +109,62 @@ def setup(
     echo(summary_line(report))
     echo(f"Notes written to {out}")
     ctx.close()
+
+
+@eval_app.command("links")
+def eval_links(
+    top: Annotated[int, typer.Option(help="Issues to find with your profile")] = 5,
+    explain: Annotated[int, typer.Option(help="How many of those issues to explain")] = 3,
+    review: Annotated[list[str] | None, typer.Option(help="PR links whose review explanations are checked too")] = None,
+    out: Annotated[Path, typer.Option(help="Where to write the results")] = Path("results/link-check.json"),
+) -> None:
+    """Run find, explain and review live, then open every link they show and record whether it works."""
+    from typer.testing import CliRunner
+
+    from buddy.links import check_links, find_links
+
+    runner = CliRunner()
+    outputs: dict[str, str] = {}
+    runs: list[dict[str, Any]] = []
+
+    def run(args: list[str]) -> str:
+        echo(f"Running buddy {' '.join(args)} ...")
+        res = runner.invoke(app, args)
+        outputs[" ".join(args)] = res.output
+        n = len(find_links(res.output))
+        runs.append(
+            {"command": " ".join(args), "exit_code": res.exit_code, "links": n, "output_end": res.output[-800:]}
+        )
+        echo(f"  exit code {res.exit_code}, {n} link(s)")
+        return res.output
+
+    found = run(["find", "--top", str(top)])
+    issues = [u for u in find_links(found) if re.search(r"/issues/\d+$", u)]
+    for url in issues[:explain]:
+        run(["explain", url])
+    for pr in review or []:
+        run(["review", pr])
+    links = list(dict.fromkeys(u for text in outputs.values() for u in find_links(text)))
+    echo(f"Opening {len(links)} link(s):")
+    results = check_links(links, progress=echo)
+    broken = [r for r in results if not r.ok]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        json.dumps(
+            {
+                "commands": runs,
+                "links": len(results),
+                "broken": [{"url": r.url, "status": r.status, "error": r.error} for r in broken],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    echo(f"{len(results) - len(broken)} of {len(results)} links open. Results written to {out}")
+    if not issues:
+        echo("`buddy find` showed no issues, so no issue links were checked; see its output in the results file.")
+    if broken or not results or not issues:
+        raise typer.Exit(1)
 
 
 @eval_app.command("setup")
