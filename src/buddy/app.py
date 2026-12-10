@@ -17,8 +17,12 @@ from buddy.store import Store
 # The buddy catches model and HTTP errors and tells the user in one line, so library
 # tracebacks are hidden. Set BUDDY_DEBUG=1 to see them.
 _LIB_LEVEL = logging.DEBUG if os.environ.get("BUDDY_DEBUG") else logging.CRITICAL
-for _name in ("google_adk", "google.adk", "google_genai", "httpx"):
+for _name in ("google_adk", "google.adk", "google_genai", "httpx", "LiteLLM", "LiteLLM Router", "LiteLLM Proxy"):
     logging.getLogger(_name).setLevel(_LIB_LEVEL)
+# LiteLLM downloads a model price list at import and warns when that is slow; the copy it ships with is enough.
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+if not os.environ.get("BUDDY_DEBUG"):
+    os.environ.setdefault("LITELLM_LOG", "CRITICAL")
 
 
 @dataclass
