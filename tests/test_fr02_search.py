@@ -46,3 +46,20 @@ def test_prs_are_skipped_and_each_repo_is_capped() -> None:
     issues = search_issues(fake_github(routes), Profile(["Python"]), labels=("good first issue",), per_repo=2)
     # Projects take turns, so the newest issue of each project comes before a second one from any project.
     assert [i.url.split("github.com/")[1] for i in issues] == ["a/one/issues/5", "c/three/issues/3", "a/one/issues/4"]
+
+
+def test_one_owner_does_not_fill_the_list_and_stalled_issues_are_skipped() -> None:
+    items = [
+        _item("solo/one", 1, "2026-12-09T03:00:00Z"),
+        _item("solo/two", 2, "2026-12-09T02:00:00Z"),
+        _item("solo/three", 3, "2026-12-09T01:00:00Z"),
+        _item("other/proj", 4, "2026-12-08T00:00:00Z"),
+        _item("third/proj", 5, "2026-12-07T00:00:00Z"),
+    ]
+    stalled = _item("busy/proj", 6, "2026-12-09T05:00:00Z")
+    stalled["labels"].append({"name": "stage/stalled"})
+    routes = {"/search/issues": {"items": [*items, stalled]}}
+    issues = search_issues(fake_github(routes), Profile(["Python"]), labels=("good first issue",))
+    names = [i.repo.full_name for i in issues]
+    assert "busy/proj" not in names
+    assert names[:3] == ["solo/one", "other/proj", "third/proj"]  # each owner once before any owner twice
