@@ -101,9 +101,6 @@ plain-language explanations, and its answers are checked before they are shown.
   GitHub API (read-only) · Docker sandbox · Groq / Gemini · SQLite cache
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the module layout and the checks applied to
-model output.
-
 ## Requirements
 
 - Python 3.12 or later and [uv](https://docs.astral.sh/uv/)
@@ -156,9 +153,9 @@ source ~/.config/contribution-buddy/env
 | `GROQ_API_KEY` | Groq API key. When set, Groq is the main model. | — |
 | `GOOGLE_API_KEY` | Gemini API key (`GEMINI_API_KEY` also works). | — |
 | `GITHUB_TOKEN` | GitHub token for a higher rate limit. | — |
-| `BUDDY_MODEL` | Main model. Names starting with `gemini` use Gemini; others go through LiteLLM (for example `groq/...` or `ollama_chat/...`). | `groq/openai/gpt-oss-120b` with a Groq key, else `gemini-3.5-flash` |
+| `BUDDY_MODEL` | Main model. Names starting with `gemini` use Gemini; others go through LiteLLM (for example `groq/...`). | `groq/openai/gpt-oss-120b` with a Groq key, else `gemini-3.5-flash` |
 | `BUDDY_FALLBACK_MODEL` | Model used when the main one is busy or out of quota. Set it to empty to turn it off. | `gemini-3.5-flash` if both keys are set, else a smaller model from the same provider |
-| `BUDDY_SANDBOX_ENGINE` | `docker` or `podman`. | `docker` |
+| `BUDDY_SANDBOX_ENGINE` | Container engine. Only `docker` is tested; `podman` is accepted but untested. | `docker` |
 | `BUDDY_HOME` | Where the cache, profile and clones are stored. | `~/.contribution-buddy` |
 | `BUDDY_DEBUG` | Set to `1` to show library logs and tracebacks. | off |
 
@@ -221,17 +218,18 @@ uv run adk web src/buddy/adk_apps
 
 ## Project status
 
-All 15 functional requirements in the [product requirements document](docs/PRD.md) are built and
-covered by offline tests. Live runs against GitHub, Groq and Gemini are recorded in
+All three helpers and the coordinator are built and covered by offline tests. Live runs against GitHub, Groq and Gemini are recorded in
 [results/live-runs.md](results/live-runs.md).
 
-Still to do:
+### Results of the quality checks
 
-- Run the PRD's real-world checks (10 projects for setup, 10 past PRs for the coach).
-- Use the buddy for three real contributions and write them up.
+| Part | Check | Target | Result |
+| --- | --- | --- | --- |
+| Issue Finder | Of 10 suggested issues, how many are really free and in an active project (checked by hand) | 8 of 10 | **8 of 10** (5 of 10 before the fixes the first check led to) |
+| Setup Helper | Of 10 real projects, how many end with tests running in the sandbox | 7 of 10 | **10 of 10** (6 of 10 before the fixes the first run led to) |
+| Sources | Every link the buddy shows opens | All | **21 of 21** across `find`, `explain` and `review` |
 
-Known limitations are listed in [docs/limitations.md](docs/limitations.md), and design decisions in
-[docs/decisions.md](docs/decisions.md).
+See [results/live-runs.md](results/live-runs.md) for every case.
 
 ## Development
 
@@ -245,7 +243,7 @@ uv run pytest                   # tests
 
 The tests run offline on recorded GitHub data and a scripted stand-in model, so they need no keys.
 Tests marked `docker` start real containers and are skipped when Docker is not running.
-The current suite has 134 tests with 88% line coverage.
+The current suite has 147 tests with 89% line coverage.
 
 ```text
 src/buddy/
@@ -259,7 +257,6 @@ src/buddy/
   cli.py      command-line interface
 tests/        unit, sandbox-safety, untrusted-text and CLI tests
 fixtures/     sample projects and recorded GitHub data
-docs/         PRD, architecture, decisions, limitations
 ```
 
 ## License

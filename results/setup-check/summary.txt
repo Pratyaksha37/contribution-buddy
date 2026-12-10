@@ -1,0 +1,10 @@
+psf/requests | 212s | 4 of 4 steps worked; tests ran, 615 passed, 4 failed.
+marshmallow-code/marshmallow | 19s | 3 of 3 steps worked; tests ran.
+arrow-py/arrow | 139s | 4 of 4 steps worked; tests ran.
+more-itertools/more-itertools | 41s | 2 of 2 steps worked; tests ran.
+chalk/chalk | 125s | 2 of 2 steps worked; tests ran.
+expressjs/morgan | 87s | 3 of 3 steps worked; tests ran.
+pallets/click | 64s | 4 of 4 steps worked; tests ran.
+Textualize/rich | 35s | 3 of 3 steps worked; tests ran.
+python-attrs/attrs | 54s | 3 of 3 steps worked; tests ran, 1417 passed, 3 failed.
+tqdm/tqdm | 637s | 4 of 5 steps worked; tests ran, 168 passed, 1 failed.

@@ -61,7 +61,7 @@ Groq `gpt-oss-120b`, Docker running, no `GITHUB_TOKEN`.
 | `adk web` | Starts and lists `contribution_buddy`; team built on Groq with all 11 tools | — |
 
 Not run live: `buddy start` (GitHub's hourly limit was nearly used up; it combines `profile`, `find`,
-`explain` and `setup`, which were run separately, and has an offline end-to-end test), . A full setup on a third-party
+`explain` and `setup`, which were run separately, and has an offline end-to-end test). A full setup on a third-party
 project was run afterwards with the user's approval (below).
 
 ## buddy setup psf/requests, 2026-12-09 (run with the user's approval)
@@ -78,3 +78,73 @@ What changed:
 - Fixes that install or remove the project's own package (`pip install requests`, `pip install -U
   requests urllib3`, `pip uninstall requests`) are not run.
 - Once the tests have run, a second test command (`make test`) is skipped and noted.
+
+## Quality checks, 2026-12-09
+
+Groq `gpt-oss-120b`, with a `GITHUB_TOKEN`.
+
+### Issue Finder: 10 suggested issues, checked by hand
+
+Each issue's state, assignees, linked PRs, latest comments and the project's merged PRs were read
+directly from GitHub.
+
+First run: **5 of 10** free and active. The 5 misses:
+
+| Issue | Why it was not free |
+| --- | --- |
+| PowerGridModel/power-grid-model-io#122 | "Would it be OK if I start…" answered "Sure, you can create a PR", and that person is still working on it |
+| Under-Research-Labs/SNAGLINE#984 | A commenter set out how they would fix it ("I would add the validator…") |
+| dllm-labs/mojo-dllm#94 | The maintainer offered it to a named person and is waiting for their answer |
+| kubestellar/console-marketplace#1201 | Claimed by bots, shown by the labels `hive/claimed-by-scanner` and `stage/020-claimed` |
+| alexta69/metube#994 | Closed after the search ran |
+
+Fixes: the issue's current state and labels are read at check time; labels such as "claimed", "in
+progress" or "reserved" mark it taken; new claim phrases cover asking to start, saying how you will
+fix it, and a maintainer offering or approving.
+
+Second run: **8 of 10** free and active (11 claimed issues left out, up from 6). Of the other two,
+inference-sim/sim2real#658 was labelled `stage/stalled` (no merged PR in 64 days) and
+bibek200620/Omnix-CLI#74 probably has someone working on it (a detailed test run was posted the
+same day). Issues labelled stalled, blocked, won't fix, duplicate or invalid are now left out, and
+owners take turns so one person's projects cannot fill the list.
+
+### Sources: every link opens
+
+`buddy eval links --top 5 --explain 3 --review https://github.com/psf/requests/pull/3884` ran
+`find`, `explain` on 3 issues and `review`, and opened every link they showed: **21 of 21 open**.
+Results are in `results/link-check.json`.
+
+### Setup Helper: 10 real projects
+
+Run on 2026-12-08 and 2026-12-09 with `scripts/setup_check.sh --yes`, using Groq for the Fixer
+agent. Target: 7 of 10 projects end with tests running in the sandbox. Result: **10 of 10**.
+The setup notes and logs for each project are in [setup-check/](setup-check/).
+
+| Project | Time | Steps | Tests |
+| --- | --- | --- | --- |
+| psf/requests | 212s | 4 of 4 | ran: 615 passed, 4 failed (Docker Desktop's network) |
+| marshmallow-code/marshmallow | 19s | 3 of 3 | all passed |
+| arrow-py/arrow | 139s | 4 of 4 | all passed |
+| more-itertools/more-itertools | 41s | 2 of 2 | all passed |
+| chalk/chalk | 125s | 2 of 2 | all passed |
+| expressjs/morgan | 87s | 3 of 3 | all passed |
+| pallets/click | 64s | 4 of 4 | all passed |
+| Textualize/rich | 35s | 3 of 3 | all passed |
+| python-attrs/attrs | 54s | 3 of 3 | ran: 1417 passed, 3 failed (version tests reject the `dev50` version of an unreleased checkout) |
+| tqdm/tqdm | 637s | 4 of 5 | ran: 168 passed, 1 failed (`tox` failed on a coverage upload, so the buddy fell back to `pytest`) |
+
+The first run reached the tests in 6 of 10. The four failures led to these fixes:
+
+- **click:** the buddy picked `tox r -e stress` (timed out) and `tox r -e random`. Stress, random,
+  docs, watch and release commands are no longer treated as the test suite, and plain runners such
+  as `pytest` are preferred.
+- **attrs:** `uv sync` failed because setuptools-scm needs Git to read the version. Added a
+  built-in fix that installs Git. Its tests then ran after a second fix (installing `hypothesis`),
+  which is now counted as "tests ran" instead of "failed".
+- **tqdm:** a missing system library (`libtk8.6.so`). Added a built-in fix for common missing
+  libraries. `tox` then failed on a coverage upload, so a plain `pytest` step now backs up a
+  wrapper like `tox` when the docs only name the wrapper.
+- **rich:** `uv pip install -r requirements.txt` named a file the repository no longer has, and its
+  failure stopped the tests. Steps that use a missing file are now skipped, and the tests run as
+  long as one install step worked.
+- The sandbox now sets `LANG=C.UTF-8`, which some tests need for non-ASCII file names.

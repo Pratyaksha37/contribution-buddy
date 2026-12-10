@@ -1,0 +1,18 @@
+Cloning https://github.com/psf/requests ...
+The buddy will run these commands in a sandbox (python:3.12-slim), not on your machine:
+  pip install -e .    (pyproject.toml:5)
+  pip install -r requirements-dev.txt    (requirements-dev.txt:1)
+  pre-commit run --show-diff-on-failure --color=always --all-files    (.github/workflows/lint.yml:24)
+  python -m pytest    (pyproject.toml:111)
+  make test    (Makefile:4)
+Running pip install -e .
+  -> worked
+Running pip install -r requirements-dev.txt
+  -> worked
+Running pre-commit run --show-diff-on-failure --color=always --all-files
+  -> fixed
+Running python -m pytest
+  -> ran: The tests ran: 615 passed, 4 failed. These failures happen before any change of yours.
+Re-running the working steps in a fresh sandbox
+4 of 4 steps worked; tests ran, 615 passed, 4 failed.
+Notes written to results/setup-check-run1/psf__requests.md

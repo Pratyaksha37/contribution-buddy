@@ -1,0 +1,14 @@
+Cloning https://github.com/marshmallow-code/marshmallow ...
+The buddy will run these commands in a sandbox (python:3.12-slim), not on your machine:
+  pip install -e .    (pyproject.toml:1)
+  pip install --group dev    (pyproject.toml:33)
+  python -m pytest    (pyproject.toml:150)
+Running pip install -e .
+  -> worked
+Running pip install --group dev
+  -> fixed
+Running python -m pytest
+  -> fixed
+Re-running the working steps in a fresh sandbox
+3 of 3 steps worked; tests ran.
+Notes written to results/setup-check-run1/marshmallow-code__marshmallow.md

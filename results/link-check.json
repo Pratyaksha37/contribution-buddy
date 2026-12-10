@@ -1,0 +1,36 @@
+{
+  "commands": [
+    {
+      "command": "find --top 5",
+      "exit_code": 0,
+      "links": 11,
+      "output_end": "hub.com/dllm-labs/mojo-dllm/issues/94\n   Score 0.82 (fit 0.80, freshness 1.00, project health 0.75)\n   - It is in Python, which you know.\n   - It is labelled as a good first issue.\n   - Last updated 0 day(s) ago; opened 35 day(s) ago.\n   - The project merged a PR 0 day(s) ago (https://github.com/dllm-labs/mojo-dllm/pull/329).\n\n5. web-acl: add geo match and header match custom rules\n   https://github.com/gerardrecinto/waf-ops/issues/4\n   Score 0.82 (fit 0.80, freshness 1.00, project health 0.75)\n   - It is in Python, which you know.\n   - It is labelled as a good first issue.\n   - Last updated 0 day(s) ago; opened 0 day(s) ago.\n   - The project merged a PR 0 day(s) ago (https://github.com/gerardrecinto/waf-ops/pull/5).\n\n6 matching issue(s) were left out because someone already claimed them.\n"
+    },
+    {
+      "command": "explain https://github.com/PowerGridModel/power-grid-model-io/issues/122",
+      "exit_code": 0,
+      "links": 4,
+      "output_end": "AD/src/power_grid_model_io/networks/ieee_test_networks.py)\n  - src/power_grid_model_io/networks/enum.py: Has the typo \"loadinging\" that should be corrected to \"loading\".  (https://github.com/PowerGridModel/power-grid-model-io/blob/HEAD/src/power_grid_model_io/networks/enum.py)\n  - docs/networks/ieee_4_node.md: Contains the misspellings \"newtork\" and \"publically\" that need fixing.  (https://github.com/PowerGridModel/power-grid-model-io/blob/HEAD/docs/networks/ieee_4_node.md)\n\nSteps:\n  1. Open each listed file, search for the misspelled words or wrong identifiers, and replace them with the correct spelling or name.\n  2. Run the repository's test suite to ensure no test failures appear after the changes.\n  3. Commit the cleaned-up files with a clear commit message describing the typo fixes.\n\n"
+    },
+    {
+      "command": "explain https://github.com/PowerGridModel/power-grid-model-io/issues/553",
+      "exit_code": 0,
+      "links": 2,
+      "output_end": "src/power_grid_model_io/converters/pandapower_converter.py: The incorrect multiplier calculations for const_i, const_z, and const_p are defined here around lines 780\u2011815.  (https://github.com/PowerGridModel/power-grid-model-io/blob/HEAD/src/power_grid_model_io/converters/pandapower_converter.py)\n\nSteps:\n  1. Open the pandapower_converter file and locate the code that builds const_i_p_multiplier, const_z_p_multiplier, and const_p_multiplier.\n  2. Rewrite the formulas so that the ZIP percentages are converted to absolute multipliers first, then multiply the three results by the scaling factor only once.\n  3. Do the same adjustment for the q (reactive) multipliers.\n  4. Run the provided example and any existing test suite to verify that the sum of sym_load p_specified equals p_mw\u202f\u00d7\u202fscaling.\n\n"
+    },
+    {
+      "command": "explain https://github.com/docling-project/docling-pipelines/issues/864",
+      "exit_code": 0,
+      "links": 4,
+      "output_end": "y)\n  - src/docpipe/utils/data/incremental_metadata_store.py: Provides `get_data_path()` which is the default location; the fix should ensure this default is used when `base_dir` is empty.  (https://github.com/docling-project/docling-pipelines/blob/HEAD/src/docpipe/utils/data/incremental_metadata_store.py)\n\nSteps:\n  1. Update the condition that checks `base_dir` in both the store and the factory to treat an empty string the same as `None` or missing, so the default data path is used.\n  2. Ensure that after the change, the store creates the default directory if it doesn't exist, just like it does when `base_dir` is omitted.\n  3. Run the existing unit tests and add a test that verifies `FilesystemIncrementalMetadataStore(config={\"base_dir\": \"\"})._base_dir` resolves to the default data path.\n\n"
+    },
+    {
+      "command": "review https://github.com/psf/requests/pull/3884",
+      "exit_code": 0,
+      "links": 3,
+      "output_end": "ew-23198763\n   What it means: The reviewer thinks the change is a small refactor that doesn't add enough benefit to justify it.\n   What to change: Add a brief explanation of why the refactor is helpful (e.g., improves readability, future maintenance, or fixes a hidden bug), or consider removing the change if it truly adds no value.\n\n3. Lukasa: https://github.com/psf/requests/pull/3884#issuecomment-281608429\n   What it means: The reviewer likes your change and thinks it\u2019s worthwhile, but believes the decision depends on coding style preferences, so they\u2019re deferring the final call to @kennethreitz.\n   What to change: Hold off on merging or finalizing the change until you get clarification from @kennethreitz on the style issue; you may want to ask them directly what the preferred style is.\n\n"
+    }
+  ],
+  "links": 21,
+  "broken": []
+}

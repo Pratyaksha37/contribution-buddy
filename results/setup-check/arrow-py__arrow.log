@@ -1,0 +1,18 @@
+Cloning https://github.com/arrow-py/arrow ...
+The buddy will run these commands in a sandbox (python:3.12-slim), not on your machine:
+  pip install -e ".[test]"    (pyproject.toml:46)
+  make build-dist    (Makefile:49)
+  make lint    (Makefile:26)
+  python -m pytest    (pyproject.toml:1)
+  make test    (Makefile:21)
+Running pip install -e ".[test]"
+  -> worked
+Running make build-dist
+  -> fixed
+Running make lint
+  -> fixed
+Running python -m pytest
+  -> worked
+Re-running the working steps in a fresh sandbox
+4 of 4 steps worked; tests ran.
+Notes written to results/setup-check-run1/arrow-py__arrow.md

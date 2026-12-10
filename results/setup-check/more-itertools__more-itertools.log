@@ -1,0 +1,12 @@
+Cloning https://github.com/more-itertools/more-itertools ...
+The buddy will run these commands in a sandbox (python:3.12-slim), not on your machine:
+  pip install -e .    (pyproject.toml:5)
+  python -m pytest    (pyproject.toml:1)
+  make check    (Makefile:10)
+Running pip install -e .
+  -> worked
+Running python -m pytest
+  -> fixed
+Re-running the working steps in a fresh sandbox
+2 of 2 steps worked; tests ran.
+Notes written to results/setup-check-run1/more-itertools__more-itertools.md

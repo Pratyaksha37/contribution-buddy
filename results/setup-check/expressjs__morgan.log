@@ -1,0 +1,14 @@
+Cloning https://github.com/expressjs/morgan ...
+The buddy will run these commands in a sandbox (node:22-slim), not on your machine:
+  npm install    (package.json:21)
+  npm run lint    (package.json:50)
+  npm test    (package.json:51)
+Running npm install
+  -> worked
+Running npm run lint
+  -> worked
+Running npm test
+  -> worked
+Re-running the working steps in a fresh sandbox
+3 of 3 steps worked; tests ran.
+Notes written to results/setup-check-run1/expressjs__morgan.md

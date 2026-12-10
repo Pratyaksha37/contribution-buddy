@@ -1,0 +1,15 @@
+Cloning https://github.com/Textualize/rich ...
+The buddy will run these commands in a sandbox (python:3.15-slim), not on your machine:
+  uv sync    (CONTRIBUTING.md:26)
+  uv run mypy -p rich --no-incremental    (CONTRIBUTING.md:85)
+  uv run pytest --cov-report term-missing --cov=rich tests/ -vv    (CONTRIBUTING.md:64)
+  make test    (CONTRIBUTING.md:58)
+Running uv sync
+  -> fixed
+Running uv run mypy -p rich --no-incremental
+  -> worked
+Running uv run pytest --cov-report term-missing --cov=rich tests/ -vv
+  -> worked
+Re-running the working steps in a fresh sandbox
+3 of 3 steps worked; tests ran.
+Notes written to results/setup-check-run2/Textualize__rich.md

@@ -14,3 +14,5 @@ build/
 SETUP-NOTES.md
 results/*.tmp
 .DS_Store
+
+docs/

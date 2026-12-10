@@ -1,4 +1,4 @@
-"""PRD: every fact links to its source, and a check opens each link."""
+"""Every fact links to its source, and a check opens each link."""
 
 from __future__ import annotations
 

@@ -1,0 +1,14 @@
+Cloning https://github.com/python-attrs/attrs ...
+The buddy will run these commands in a sandbox (python:3.12-slim), not on your machine:
+  uv sync --python=$(cat .python-version-default)    (.github/CONTRIBUTING.md:85)
+  pip install -e . --group dev    (.github/CONTRIBUTING.md:94)
+  python -m pytest    (pyproject.toml:172)
+Running uv sync --python=$(cat .python-version-default)
+  -> fixed
+Running pip install -e . --group dev
+  -> fixed
+Running python -m pytest
+  -> ran: After the fix (Python module 'hypothesis' was missing), the tests ran: 1417 passed, 3 failed. These failures happen before any change of yours.
+Re-running the working steps in a fresh sandbox
+3 of 3 steps worked; tests ran, 1417 passed, 3 failed.
+Notes written to results/setup-check-run3/python-attrs__attrs.md

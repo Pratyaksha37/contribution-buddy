@@ -1,4 +1,4 @@
-"""Check that the links the buddy shows really open (PRD: "a test checks that each link opens")."""
+"""Check that the links the buddy shows really open."""
 
 from __future__ import annotations
 
