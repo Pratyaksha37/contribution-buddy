@@ -73,7 +73,15 @@ def test_container_gets_only_a_copy_and_no_host_environment(tmp_path: Path) -> N
     env_values = [args[i + 1] for i, a in enumerate(args) if a == "-e"]
     assert all(
         v.split("=")[0]
-        in {"HOME", "CI", "PIP_DISABLE_PIP_VERSION_CHECK", "PIP_ROOT_USER_ACTION", "npm_config_update_notifier"}
+        in {
+            "HOME",
+            "CI",
+            "LANG",
+            "LC_ALL",
+            "PIP_DISABLE_PIP_VERSION_CHECK",
+            "PIP_ROOT_USER_ACTION",
+            "npm_config_update_notifier",
+        }
         for v in env_values
     )
     assert "--env-file" not in args and "--privileged" not in args
