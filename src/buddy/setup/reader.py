@@ -292,12 +292,29 @@ def from_python_files(repo: Path) -> list[Step]:
         steps.append(Step("pip install -e .", "setup.py", 1, "install"))
         if (repo / "tests").is_dir():
             steps.append(Step("python -m pytest", "setup.py", 1, "test"))
+    else:
+        # No package file, but a folder of pytest-style tests (like many small apps).
+        tests = sorted(repo.glob("test*/test_*.py"))
+        if tests:
+            steps.append(Step("python -m pytest", tests[0].relative_to(repo).as_posix(), 1, "test"))
     for req in sorted(repo.glob("requirements*.txt")):
         steps.append(Step(f"pip install -r {req.name}", req.name, 1, "install"))
     return steps
 
 
 _RELEASE_WORKFLOW = re.compile(r"(publish|release|deploy|pages)", re.IGNORECASE)
+
+
+_RUNNER = re.compile(r"\b(ubuntu|linux|macos|windows)(-[\w.]+)?\b", re.IGNORECASE)
+
+
+def _runs_only_on_mac_or_windows(lines: list[str]) -> bool:
+    """True when every runner the workflow names is macOS or Windows (including matrix lists)."""
+    runners: set[str] = set()
+    for line in lines:
+        if re.match(r"^\s*(-\s+)?(runs-on|runner|os|platform)s?\s*:", line) or re.match(r"^\s*-\s+[\w.-]+\s*$", line):
+            runners |= {m.group(1).lower() for m in _RUNNER.finditer(line.split("#")[0])}
+    return bool(runners) and not runners & {"ubuntu", "linux"}
 
 
 def from_ci(repo: Path) -> list[Step]:
@@ -310,6 +327,8 @@ def from_ci(repo: Path) -> list[Step]:
             continue  # publishing a release is not part of a contributor's setup
         rel = wf.relative_to(repo).as_posix()
         lines = _read(wf)
+        if _runs_only_on_mac_or_windows(lines):
+            continue  # the sandbox is Linux, so these steps cannot run there
         i = 0
         while i < len(lines):
             m = re.match(r"^(\s*)(?:-\s+)?run:\s*(.*)$", lines[i])
@@ -320,10 +339,19 @@ def from_ci(repo: Path) -> list[Step]:
             value = m.group(2).strip()
             if value in ("|", ">", "|-", ">-"):
                 i += 1
+                start, parts = 0, []
                 while i < len(lines) and (not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip()) > indent):
-                    cmd = lines[i].strip()
-                    if cmd and is_setup_command(cmd):
-                        steps.append(Step(cmd, rel, i + 1, classify(cmd)))
+                    text = lines[i].strip()
+                    if text:
+                        start = start or i + 1
+                        if text.endswith("\\"):  # the command goes on on the next line
+                            parts.append(text[:-1].strip())
+                            i += 1
+                            continue
+                        cmd = " ".join([*parts, text])
+                        if is_setup_command(cmd):
+                            steps.append(Step(cmd, rel, start, classify(cmd)))
+                    start, parts = 0, []
                     i += 1
                 continue
             cmd = value.strip("'\"")

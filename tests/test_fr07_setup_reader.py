@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from buddy.setup.reader import classify, detect_image, find_setup_steps, is_setup_command
+from buddy.setup.reader import classify, detect_image, find_setup_steps, from_ci, is_setup_command
 from tests.conftest import PROJECTS
 
 
@@ -155,3 +155,23 @@ def test_a_plain_test_runner_backs_up_a_tox_step_from_the_docs(make_repo) -> Non
     )
     tests = [s.command for s in choose_steps(find_setup_steps(repo)) if s.kind == "test"]
     assert tests == ["tox --skip-missing-interpreters", "python -m pytest"]
+
+
+def test_ci_commands_split_over_lines_are_joined(make_repo) -> None:
+    wf = "jobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          python -m pytest -q \\\n            tests/unit\n          pytest -k fast\n"
+    repo = make_repo({".github/workflows/ci.yml": wf})
+    steps = [(s.command, s.line) for s in from_ci(repo)]
+    assert steps == [("python -m pytest -q tests/unit", 6), ("pytest -k fast", 8)]
+
+
+def test_mac_and_windows_only_workflows_are_skipped(make_repo) -> None:
+    mac = "jobs:\n  b:\n    strategy:\n      matrix:\n        runner: [macos-13, macos-14]\n    runs-on: ${{ matrix.runner }}\n    steps:\n      - run: pytest\n"
+    both = "jobs:\n  b:\n    strategy:\n      matrix:\n        os:\n          - ubuntu-latest\n          - windows-latest\n    runs-on: ${{ matrix.os }}\n    steps:\n      - run: pytest -x\n"
+    repo = make_repo({".github/workflows/macos.yml": mac, ".github/workflows/ci.yml": both})
+    assert [s.command for s in from_ci(repo)] == ["pytest -x"]
+
+
+def test_a_tests_folder_without_package_files_gets_a_pytest_step(make_repo) -> None:
+    repo = make_repo({"requirements.txt": "pyusb\n", "tests/test_app.py": "def test_x():\n    pass\n"})
+    tests = [(s.command, s.cite) for s in find_setup_steps(repo) if s.kind == "test"]
+    assert tests == [("python -m pytest", "tests/test_app.py:1")]
