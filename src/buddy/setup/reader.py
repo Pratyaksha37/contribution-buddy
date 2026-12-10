@@ -391,6 +391,15 @@ def installs_published_package(command: str, names: set[str]) -> bool:
     return m is not None and m.group(1).lower().replace("_", "-") in names
 
 
+def _uses_missing_file(repo: Path, command: str) -> bool:
+    """`pip install -r X` where X is not in the repository (docs often name files that were removed)."""
+    for m in re.finditer(r"(?:^|\s)(?:-r|--requirement|-c|--constraint)\s+([^\s;&|]+)", command):
+        name = m.group(1).strip("'\"")
+        if "$" not in name and "://" not in name and not (repo / name).exists():
+            return True
+    return False
+
+
 def find_setup_steps(repo: Path) -> list[Step]:
     """All setup steps, docs first, ordered install -> build -> lint -> test, without duplicates."""
     gathered: list[Step] = []
@@ -402,6 +411,7 @@ def find_setup_steps(repo: Path) -> list[Step]:
     gathered += from_ci(repo)
     own = project_names(repo)
     gathered = [s for s in gathered if not installs_published_package(s.command, own)]
+    gathered = [s for s in gathered if not _uses_missing_file(repo, s.command)]
     seen: set[str] = set()
     unique: list[Step] = []
     for step in gathered:
